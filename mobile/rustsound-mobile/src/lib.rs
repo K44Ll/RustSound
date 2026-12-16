@@ -1,79 +1,20 @@
 //! Rust core for the Android app.
 //!
-//! The Flutter shell talks to this crate through `flutter_rust_bridge`. Types
-//! here are deliberately plain (owned strings and vectors, no generics) so that
-//! the generated bindings stay simple.
-//!
-//! Reuses `rustsound-core` (domain) and `rustsound-youtube` (InnerTube search).
+//! The Flutter shell talks to this crate through `flutter_rust_bridge`.
+//! [`api`] is the only module scanned by the codegen; everything else stays a
+//! normal Rust API. Reuses `rustsound-core` (domain) and `rustsound-youtube`
+//! (InnerTube search).
 
-use rustsound_core::Track;
-use rustsound_youtube::InnertubeSearch;
+// Generated code: not ours to style, and it legitimately needs `unsafe`.
+#[allow(
+    unsafe_code,
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::cargo
+)]
+mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 
-/// A track crossing the FFI boundary.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct MobileTrack {
-    pub video_id: String,
-    pub title: String,
-    pub artist: String,
-    pub duration_secs: Option<u64>,
-    pub thumbnail_url: Option<String>,
-}
+pub mod api;
 
-impl From<Track> for MobileTrack {
-    fn from(track: Track) -> Self {
-        Self {
-            video_id: track.video_id.to_string(),
-            title: track.title,
-            artist: track.artist,
-            duration_secs: track.duration_secs,
-            thumbnail_url: track.thumbnail_url,
-        }
-    }
-}
-
-/// Searches YouTube through InnerTube (no external process).
-///
-/// # Errors
-/// Returns a human-readable message intended for the mobile UI.
-pub fn search(query: &str, limit: usize) -> Result<Vec<MobileTrack>, String> {
-    InnertubeSearch::new()
-        .search(query, limit)
-        .map(|tracks| tracks.into_iter().map(MobileTrack::from).collect())
-        .map_err(|err| format!("falha na busca: {err}"))
-}
-
-/// Formats a duration for the mobile list (`m:ss` / `h:mm:ss`).
-#[must_use]
-pub fn format_duration(total_secs: u64) -> String {
-    let (hours, minutes, secs) = (total_secs / 3600, (total_secs % 3600) / 60, total_secs % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{secs:02}")
-    } else {
-        format!("{minutes}:{secs:02}")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn durations_are_formatted_for_the_mobile_list() {
-        assert_eq!(format_duration(5), "0:05");
-        assert_eq!(format_duration(65), "1:05");
-        assert_eq!(format_duration(3661), "1:01:01");
-    }
-
-    #[test]
-    fn tracks_convert_across_the_boundary() {
-        let track = Track::new(
-            rustsound_core::VideoId::parse("dQw4w9WgXcQ").unwrap(),
-            "Título",
-            "Artista",
-        );
-        let mobile = MobileTrack::from(track);
-        assert_eq!(mobile.video_id, "dQw4w9WgXcQ");
-        assert_eq!(mobile.title, "Título");
-        assert_eq!(mobile.duration_secs, None);
-    }
-}
+pub use api::{MobileTrack, format_duration, search};

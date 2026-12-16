@@ -1,0 +1,3 @@
+rust_input: crate::api
+rust_root: rustsound-mobile/
+dart_output: app/lib/src/rust

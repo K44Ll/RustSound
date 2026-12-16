@@ -4,7 +4,7 @@ import 'package:rustsound_mobile/main.dart';
 
 void main() {
   testWidgets('shell shows the RustSound search and transport', (tester) async {
-    await tester.pumpWidget(const RustSoundApp());
+    await tester.pumpWidget(RustSoundApp(backend: DemoBackend()));
 
     expect(find.text('RustSound'), findsOneWidget);
     expect(find.text('Buscar no YouTube'), findsOneWidget);
@@ -12,7 +12,7 @@ void main() {
   });
 
   testWidgets('search renders matching tracks', (tester) async {
-    await tester.pumpWidget(const RustSoundApp());
+    await tester.pumpWidget(RustSoundApp(backend: DemoBackend()));
     await tester.enterText(find.byType(TextField), 'daft');
     await tester.tap(find.text('Buscar'));
     await tester.pumpAndSettle();

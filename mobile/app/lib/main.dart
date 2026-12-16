@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'src/rust/api.dart' as rust_api;
+import 'src/rust/frb_generated.dart';
+
 /// Boundary between the Flutter shell and the Rust core.
 ///
 /// Today the only implementation is [DemoBackend]. The `flutter_rust_bridge`
@@ -52,10 +55,31 @@ class DemoBackend implements MusicBackend {
   }
 }
 
-void main() => runApp(const RustSoundApp());
+Future<void> main() async {
+  await RustLib.init();
+  runApp(RustSoundApp(backend: RustBackend()));
+}
+
+/// Calls the Rust core (`mobile/rustsound-mobile`) through the generated bridge.
+class RustBackend implements MusicBackend {
+  @override
+  Future<List<Track>> search(String query) async {
+    final hits = await rust_api.search(query: query, limit: 20);
+    return hits
+        .map((hit) => Track(
+              id: hit.videoId,
+              title: hit.title,
+              artist: hit.artist,
+              duration: Duration(seconds: hit.durationSecs?.toInt() ?? 0),
+            ))
+        .toList();
+  }
+}
 
 class RustSoundApp extends StatelessWidget {
-  const RustSoundApp({super.key});
+  const RustSoundApp({super.key, required this.backend});
+
+  final MusicBackend backend;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +97,7 @@ class RustSoundApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1B1815)),
         useMaterial3: true,
       ),
-      home: HomeScreen(backend: DemoBackend()),
+      home: HomeScreen(backend: backend),
     );
   }
 }
