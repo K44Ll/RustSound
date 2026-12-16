@@ -144,19 +144,19 @@ impl Controller {
         // InnerTube first: pure Rust, no external process. yt-dlp is the
         // fallback only on error; an empty answer is a valid answer and must
         // not cost another 60 s of process time. Both errors are preserved.
+        // An empty InnerTube answer may mean "no results" or "the schema
+        // changed", so it also falls back to yt-dlp; a second empty answer is
+        // then treated as genuinely empty.
         let result = match self.innertube.search(&query, limit) {
-            Ok(tracks) => Ok(tracks),
-            Err(inner) => match &self.gateway {
-                Ok(gateway) => match gateway.search(&query, limit) {
-                    Ok(tracks) => Ok(tracks),
-                    Err(outer) => {
-                        // Keep the actionable yt-dlp variant; log the other cause.
-                        tracing::warn!(%inner, %outer, "busca falhou nas duas fontes");
-                        Err(outer)
-                    }
-                },
+            Ok(tracks) if !tracks.is_empty() => Ok(tracks),
+            innertube => match &self.gateway {
+                Ok(gateway) => gateway.search(&query, limit).map_err(|outer| {
+                    // Keep the actionable yt-dlp variant; log the other cause.
+                    tracing::warn!(?innertube, %outer, "busca falhou nas duas fontes");
+                    outer
+                }),
                 Err(discover) => {
-                    tracing::warn!(%inner, %discover, "InnerTube falhou e yt-dlp indisponível");
+                    tracing::warn!(?innertube, %discover, "InnerTube falhou e yt-dlp indisponível");
                     Err(YouTubeError::ToolNotFound)
                 }
             },
