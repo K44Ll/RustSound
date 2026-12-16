@@ -8,7 +8,7 @@ Walking skeleton em desenvolvimento. O que já existe:
 
 - workspace Cargo com fronteiras entre domínio, YouTube, banco, áudio e UI;
 - domínio puro (`rustsound-core`): `Track`, `VideoId` validado, fila de reprodução, comandos e eventos;
-- fonte YouTube (`rustsound-youtube`): porta `YouTubeGateway` e adaptador `yt-dlp`, com parsing testado;
+- fonte YouTube (`rustsound-youtube`): porta `YouTubeGateway`, adaptador `yt-dlp` e busca InnerTube pura em Rust;
 - persistência (`rustsound-db`): SQLite com FTS5, playlists, histórico e migrações;
 - áudio (`rustsound-audio`): reprodução via `rodio`/`cpal`, escondida atrás de `AudioControl`;
 - UI (`rustsound-ui`): janela egui com busca, lista de resultados e transporte.
@@ -66,6 +66,7 @@ Em desenvolvimento, aponte `RUSTSOUND_YTDLP` para o binário baixado. O teste ao
 ```sh
 RUSTSOUND_YTDLP=bin/yt-dlp cargo test -p rustsound-youtube --test live -- --ignored --nocapture
 ```
+A busca também pode ser feita sem processo externo, por `InnertubeSearch` (`rustsound-youtube/src/innertube.rs`): um POST JSON em `youtubei/v1/search` com timeout explícito e user agent de navegador, cujo parser aceita `videoRenderer` e `musicResponsiveListItemRenderer`. Essa API é separada de propósito: resolver URL de áudio e baixar continuam exclusivamente via `yt-dlp`.
 
 > Os Termos de Serviço do YouTube restringem download fora do que a plataforma oferece. Este projeto registra o risco; revisão jurídica é recomendada antes de distribuição pública.
 
