@@ -1,6 +1,7 @@
 ---
 type: adr
 id: ADR-0001
+aliases: ["ADR-0001 - GUI"]
 status: aprovada
 updated: 2026-12-16
 tags:

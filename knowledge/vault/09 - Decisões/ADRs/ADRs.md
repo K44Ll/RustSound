@@ -56,6 +56,6 @@ Nenhum ADR deste vault está aprovado em 2026-12-16.
 - 0008: **Escopo do MVP** - proposta - [[ADR-0008 - Escopo do MVP]].
 - 0009: **Privacidade e rede** - aceita pelo arquiteto-chefe (decorre do briefing) - [[ADR-0009 - Privacidade e rede]].
 - 0010: **Documentação no Obsidian** - aceita - [[ADR-0010 - Documentação no Obsidian]].
-- 0011: **Organização do workspace** - proposta - [[ADR-0011 - Organização do workspace]] (numerada originalmente por engano como 0005; renumerada para não colidir).
+- 0005: **Organização do workspace** - proposta - [[ADR-0005 - Arquitetura modular]] (aliases: "ADR-0005 - Organização do workspace"; a numeração 0011 foi reconciliada).
 
 > "Aceita" aqui significa aceita pelo arquiteto-chefe em planejamento; aprovação humana continua exigida para as decisões de produto e tecnologia.

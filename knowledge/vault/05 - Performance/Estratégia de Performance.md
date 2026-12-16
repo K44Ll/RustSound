@@ -40,7 +40,7 @@ Performance é decisão de arquitetura, não fase final. Evitar micro-otimizaç�
 1. Definir cenários e máquinas ([[Metas e Métricas]]).
 2. Instrumentar ([[Profiling]]).
 3. Medir baseline no primeiro código rodando.
-4. Otimizar somente com evidência ([[systematic-debugging]] aplicado a performance).
+4. Otimizar somente com evidência (depuração sistemática aplicada a performance).
 5. Re-medir e registrar.
 
 ## Ferramentas previstas

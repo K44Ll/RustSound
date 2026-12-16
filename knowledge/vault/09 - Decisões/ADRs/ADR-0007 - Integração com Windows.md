@@ -1,6 +1,7 @@
 ---
 type: adr
 id: ADR-0007
+aliases: ["Integração com Windows"]
 status: proposta
 updated: 2026-12-16
 tags:

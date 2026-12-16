@@ -21,6 +21,9 @@ Um player que abre em menos de um segundo, toca a biblioteca local do usuário c
 
 ## Objetivos desta fase
 
+> Ponto de entrada operacional: [[Dashboard]].
+
+
 1. Comparar as tecnologias candidatas com evidência, não por preferência.
 2. Fixar a arquitetura modular e as fronteiras entre UI, áudio, biblioteca e persistência.
 3. Delimitar o MVP e proteger o escopo.
