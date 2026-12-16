@@ -1,0 +1,326 @@
+//! Local persistence for RustSound.
+//!
+//! SQLite is the source of truth for the music library, playlists, history and
+//! session state. The connection is owned by exactly one thread in the running
+//! application; this crate only exposes the synchronous operations.
+
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+use rustsound_core::{Track, VideoId};
+use thiserror::Error;
+
+const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
+const SCHEMA_VERSION: i64 = 1;
+
+#[derive(Debug, Error)]
+pub enum DbError {
+    #[error("erro de banco: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("versão de esquema desconhecida: {0} (esperado até {1})")]
+    UnsupportedSchema(i64, i64),
+    #[error("vídeo inválido: {0}")]
+    InvalidVideo(String),
+}
+
+/// A single SQLite connection with the RustSound schema.
+pub struct Database {
+    conn: Connection,
+}
+
+impl Database {
+    /// Opens (or creates) the database and applies migrations.
+    ///
+    /// # Errors
+    /// Fails on I/O errors or when the schema is newer than this binary.
+    pub fn open(path: &Path) -> Result<Self, DbError> {
+        let conn = Connection::open(path)?;
+        Self::from_connection(conn)
+    }
+
+    /// In-memory database, used by tests.
+    ///
+    /// # Errors
+    /// Fails if SQLite cannot initialise the schema.
+    pub fn open_in_memory() -> Result<Self, DbError> {
+        Self::from_connection(Connection::open_in_memory()?)
+    }
+
+    fn from_connection(conn: Connection) -> Result<Self, DbError> {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "trusted_schema", "OFF")?;
+        conn.pragma_update(None, "busy_timeout", 5_000)?;
+        let mut db = Self { conn };
+        db.migrate()?;
+        Ok(db)
+    }
+
+    fn migrate(&mut self) -> Result<(), DbError> {
+        let version: i64 = self
+            .conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(DbError::UnsupportedSchema(version, SCHEMA_VERSION));
+        }
+        if version < 1 {
+            let tx = self.conn.transaction()?;
+            tx.execute_batch(MIGRATION_0001)?;
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    /// Inserts or updates a track, returning its row id.
+    ///
+    /// # Errors
+    /// Fails on SQL errors (for example a malformed FTS index).
+    pub fn upsert_track(&mut self, track: &Track) -> Result<i64, DbError> {
+        let id = self.conn.query_row(
+            "INSERT INTO tracks (video_id, title, artist, album, duration_secs, thumbnail_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(video_id) DO UPDATE SET
+                title = excluded.title,
+                artist = excluded.artist,
+                album = excluded.album,
+                duration_secs = excluded.duration_secs,
+                thumbnail_url = excluded.thumbnail_url
+             RETURNING id",
+            params![
+                track.video_id.as_str(),
+                &track.title,
+                &track.artist,
+                track.album.as_deref(),
+                track.duration_secs.and_then(|d| i64::try_from(d).ok()),
+                track.thumbnail_url.as_deref(),
+            ],
+            |row| row.get(0),
+        )?;
+        Ok(id)
+    }
+
+    /// Full-text search over title, artist and album.
+    ///
+    /// # Errors
+    /// Fails on SQL errors.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Track>, DbError> {
+        let Some(match_expr) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = self.conn.prepare(
+            "SELECT t.video_id, t.title, t.artist, t.album, t.duration_secs, t.thumbnail_url
+             FROM tracks_fts f JOIN tracks t ON t.id = f.rowid
+             WHERE tracks_fts MATCH ?1
+             ORDER BY rank
+             LIMIT ?2",
+        )?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt.query_map(params![match_expr, limit], row_to_track)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Records a playback in the history table.
+    ///
+    /// # Errors
+    /// Fails when the track is not in the library.
+    pub fn record_play(&mut self, video_id: &VideoId) -> Result<(), DbError> {
+        let track_id: i64 = self
+            .conn
+            .query_row(
+                "SELECT id FROM tracks WHERE video_id = ?1",
+                params![video_id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| DbError::InvalidVideo(video_id.to_string()))?;
+        self.conn.execute(
+            "INSERT INTO history (track_id) VALUES (?1)",
+            params![track_id],
+        )?;
+        Ok(())
+    }
+
+    /// Creates a playlist and returns its id.
+    ///
+    /// # Errors
+    /// Fails on duplicate names or SQL errors.
+    pub fn create_playlist(&mut self, name: &str) -> Result<i64, DbError> {
+        self.conn
+            .execute("INSERT INTO playlists (name) VALUES (?1)", params![name])?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Appends a track to the end of a playlist.
+    ///
+    /// # Errors
+    /// Fails on SQL errors or duplicate track in the same playlist.
+    pub fn add_to_playlist(&mut self, playlist_id: i64, video_id: &VideoId) -> Result<(), DbError> {
+        let track_id: i64 = self
+            .conn
+            .query_row(
+                "SELECT id FROM tracks WHERE video_id = ?1",
+                params![video_id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| DbError::InvalidVideo(video_id.to_string()))?;
+        let position: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_items WHERE playlist_id = ?1",
+            params![playlist_id],
+            |row| row.get(0),
+        )?;
+        self.conn.execute(
+            "INSERT INTO playlist_items (playlist_id, track_id, position) VALUES (?1, ?2, ?3)",
+            params![playlist_id, track_id, position],
+        )?;
+        Ok(())
+    }
+
+    /// Tracks of a playlist in stored order.
+    ///
+    /// # Errors
+    /// Fails on SQL errors.
+    pub fn playlist_tracks(&self, playlist_id: i64) -> Result<Vec<Track>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT t.video_id, t.title, t.artist, t.album, t.duration_secs, t.thumbnail_url
+             FROM playlist_items pi JOIN tracks t ON t.id = pi.track_id
+             WHERE pi.playlist_id = ?1
+             ORDER BY pi.position",
+        )?;
+        let rows = stmt.query_map(params![playlist_id], row_to_track)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Number of tracks in the library.
+    ///
+    /// # Errors
+    /// Fails on SQL errors.
+    pub fn track_count(&self) -> Result<i64, DbError> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM tracks", [], |row| row.get(0))?)
+    }
+}
+
+fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
+    let video_id: String = row.get(0)?;
+    let duration: Option<i64> = row.get(4)?;
+    Ok(Track {
+        video_id: VideoId::parse(video_id).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(err))
+        })?,
+        title: row.get(1)?,
+        artist: row.get(2)?,
+        album: row.get(3)?,
+        duration_secs: duration.and_then(|d| u64::try_from(d).ok()),
+        thumbnail_url: row.get(5)?,
+    })
+}
+
+/// Builds a safe FTS5 MATCH expression from arbitrary user input.
+///
+/// Every alphanumeric term is quoted and turned into a prefix query, so input
+/// such as `foo" OR bar` can never change the query structure. Returns `None`
+/// when there are no usable terms.
+#[must_use]
+pub fn fts_query(input: &str) -> Option<String> {
+    let terms: Vec<String> = input
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(|term| format!("\"{term}\"*"))
+        .collect();
+    if terms.is_empty() {
+        None
+    } else {
+        Some(terms.join(" AND "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(id: &str, title: &str, artist: &str) -> Track {
+        let mut t = Track::new(VideoId::parse(id).unwrap(), title, artist);
+        t.album = Some("Álbum".into());
+        t.duration_secs = Some(200);
+        t
+    }
+
+    #[test]
+    fn migrations_are_idempotent() {
+        let db = Database::open_in_memory().unwrap();
+        drop(db);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        Database::open(&path).unwrap();
+        Database::open(&path).unwrap();
+    }
+
+    #[test]
+    fn upsert_is_idempotent_by_video_id() {
+        let mut db = Database::open_in_memory().unwrap();
+        let a = db
+            .upsert_track(&track("aaaaaaaaaaa", "Song", "Artist"))
+            .unwrap();
+        let b = db
+            .upsert_track(&track("aaaaaaaaaaa", "Song 2", "Artist"))
+            .unwrap();
+        assert_eq!(a, b);
+        assert_eq!(db.track_count().unwrap(), 1);
+    }
+
+    #[test]
+    fn search_matches_prefix_and_diacritics() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_track(&track("aaaaaaaaaaa", "Coração Selvagem", "Banda X"))
+            .unwrap();
+        db.upsert_track(&track("bbbbbbbbbbb", "Other Song", "Banda Y"))
+            .unwrap();
+        assert_eq!(db.search("corac", 10).unwrap().len(), 1);
+        assert_eq!(db.search("banda", 10).unwrap().len(), 2);
+        assert_eq!(db.search("xyz", 10).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn hostile_fts_input_is_neutralised() {
+        assert_eq!(
+            fts_query("foo\" OR bar"),
+            Some("\"foo\"* AND \"OR\"* AND \"bar\"*".into())
+        );
+        assert_eq!(fts_query("   "), None);
+        assert_eq!(fts_query("!!! ---"), None);
+        let db = Database::open_in_memory().unwrap();
+        assert!(db.search("foo\" OR bar", 10).is_ok());
+    }
+
+    #[test]
+    fn playlists_keep_order_and_reject_duplicates() {
+        let mut db = Database::open_in_memory().unwrap();
+        let a = db.upsert_track(&track("aaaaaaaaaaa", "A", "X")).unwrap();
+        let b = db.upsert_track(&track("bbbbbbbbbbb", "B", "X")).unwrap();
+        assert!(a < b);
+        let playlist = db.create_playlist("Favoritas").unwrap();
+        db.add_to_playlist(playlist, &VideoId::parse("bbbbbbbbbbb").unwrap())
+            .unwrap();
+        db.add_to_playlist(playlist, &VideoId::parse("aaaaaaaaaaa").unwrap())
+            .unwrap();
+        let tracks = db.playlist_tracks(playlist).unwrap();
+        assert_eq!(tracks[0].video_id.as_str(), "bbbbbbbbbbb");
+        assert_eq!(tracks[1].video_id.as_str(), "aaaaaaaaaaa");
+        assert!(
+            db.add_to_playlist(playlist, &VideoId::parse("aaaaaaaaaaa").unwrap())
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn history_requires_a_known_track() {
+        let mut db = Database::open_in_memory().unwrap();
+        let id = VideoId::parse("aaaaaaaaaaa").unwrap();
+        assert!(db.record_play(&id).is_err());
+        db.upsert_track(&track("aaaaaaaaaaa", "A", "X")).unwrap();
+        db.record_play(&id).unwrap();
+    }
+}

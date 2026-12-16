@@ -1,0 +1,402 @@
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use rustsound_core::{Track, VideoId};
+use serde_json::Value;
+
+use crate::gateway::{StreamUrl, YouTubeError, YouTubeGateway};
+
+/// Result of running an external command, reduced to what the adapter needs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandOutput {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Abstraction over process execution so the adapter is testable without the
+/// real `yt-dlp` binary.
+pub trait CommandRunner: Send + Sync {
+    /// # Errors
+    /// Returns [`YouTubeError::ToolNotFound`] when the program cannot be spawned.
+    fn run(&self, program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError>;
+}
+
+/// Runs real child processes, without a shell.
+///
+/// Arguments are passed as a vector, so a query can never be interpreted as a
+/// shell command.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ProcessRunner;
+
+impl CommandRunner for ProcessRunner {
+    fn run(&self, program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError> {
+        let output = Command::new(program)
+            .args(args)
+            .output()
+            .map_err(|err| match err.kind() {
+                std::io::ErrorKind::NotFound => YouTubeError::ToolNotFound,
+                _ => YouTubeError::Process(err.to_string()),
+            })?;
+        Ok(CommandOutput {
+            success: output.status.success(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
+    }
+}
+
+/// `yt-dlp` adapter.
+///
+/// `yt-dlp` is an external, actively maintained extractor. Bundling a known
+/// version on Windows (or requiring it on PATH) is more robust than a pure-Rust
+/// extractor that silently rots when YouTube changes.
+#[derive(Debug, Clone)]
+pub struct YtDlpGateway<R = ProcessRunner> {
+    binary: PathBuf,
+    runner: R,
+}
+
+impl YtDlpGateway<ProcessRunner> {
+    /// Uses `RUSTSOUND_YTDLP` when set, otherwise looks for `yt-dlp` next to
+    /// the executable and on `PATH`.
+    ///
+    /// # Errors
+    /// Returns [`YouTubeError::ToolNotFound`] when no binary is found.
+    pub fn discover() -> Result<Self, YouTubeError> {
+        let binary = locate_ytdlp()?;
+        Ok(Self {
+            binary,
+            runner: ProcessRunner,
+        })
+    }
+}
+
+impl<R: CommandRunner> YtDlpGateway<R> {
+    #[must_use]
+    pub fn new(binary: impl Into<PathBuf>, runner: R) -> Self {
+        Self {
+            binary: binary.into(),
+            runner,
+        }
+    }
+
+    fn run(&self, args: &[String]) -> Result<CommandOutput, YouTubeError> {
+        let output = self.runner.run(&self.binary, args)?;
+        if output.success {
+            Ok(output)
+        } else {
+            Err(classify_failure(&output.stderr))
+        }
+    }
+}
+
+fn classify_failure(stderr: &str) -> YouTubeError {
+    let lower = stderr.to_lowercase();
+    if lower.contains("unable to download webpage")
+        || lower.contains("network")
+        || lower.contains("timed out")
+        || lower.contains("connection")
+    {
+        YouTubeError::Network(stderr.trim().to_owned())
+    } else if lower.contains("video unavailable")
+        || lower.contains("not available")
+        || lower.contains("private video")
+    {
+        YouTubeError::Unavailable(stderr.trim().to_owned())
+    } else {
+        YouTubeError::Process(stderr.trim().to_owned())
+    }
+}
+
+impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
+    fn search(&self, query: &str, limit: usize) -> Result<Vec<Track>, YouTubeError> {
+        let limit = limit.clamp(1, 50);
+        let output = self.run(&[
+            "--flat-playlist".into(),
+            "--dump-single-json".into(),
+            "--no-warnings".into(),
+            "--playlist-end".into(),
+            limit.to_string(),
+            format!("ytsearch{limit}:{query}"),
+        ])?;
+        parse_search_json(&output.stdout)
+    }
+
+    fn resolve_stream(&self, video_id: &VideoId) -> Result<StreamUrl, YouTubeError> {
+        let output = self.run(&[
+            "-g".into(),
+            "-f".into(),
+            "bestaudio[ext=m4a]/bestaudio".into(),
+            "--no-playlist".into(),
+            "--no-warnings".into(),
+            watch_url(video_id),
+        ])?;
+        let url = output
+            .stdout
+            .lines()
+            .map(str::trim)
+            .find(|line| line.starts_with("http"))
+            .ok_or_else(|| YouTubeError::InvalidOutput("nenhuma URL de áudio".into()))?;
+        Ok(StreamUrl {
+            url: url.to_owned(),
+            mime: None,
+        })
+    }
+
+    fn download_audio(
+        &self,
+        video_id: &VideoId,
+        cache_dir: &Path,
+    ) -> Result<PathBuf, YouTubeError> {
+        let template = cache_dir.join("%(id)s.%(ext)s");
+        let output = self.run(&[
+            "-f".into(),
+            "bestaudio[ext=m4a]/bestaudio".into(),
+            "--no-playlist".into(),
+            "--no-warnings".into(),
+            "-o".into(),
+            template.to_string_lossy().into_owned(),
+            "--print".into(),
+            "after_move:filepath".into(),
+            watch_url(video_id),
+        ])?;
+        let path = output
+            .stdout
+            .lines()
+            .map(str::trim)
+            .rfind(|line| !line.is_empty())
+            .map(PathBuf::from)
+            .ok_or_else(|| YouTubeError::InvalidOutput("yt-dlp não informou o arquivo".into()))?;
+        if !path.is_file() {
+            return Err(YouTubeError::InvalidOutput(format!(
+                "arquivo esperado não existe: {}",
+                path.display()
+            )));
+        }
+        Ok(path)
+    }
+}
+
+fn watch_url(video_id: &VideoId) -> String {
+    format!("https://www.youtube.com/watch?v={video_id}")
+}
+
+/// Resolves the extractor binary without invoking a shell.
+///
+/// # Errors
+/// Returns [`YouTubeError::ToolNotFound`] when nothing is found.
+pub fn locate_ytdlp() -> Result<PathBuf, YouTubeError> {
+    if let Some(explicit) = env::var_os("RUSTSOUND_YTDLP") {
+        let path = PathBuf::from(explicit);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+
+    let exe_name = if cfg!(windows) {
+        "yt-dlp.exe"
+    } else {
+        "yt-dlp"
+    };
+    if let Ok(current) = env::current_exe()
+        && let Some(dir) = current.parent()
+    {
+        for candidate in [dir.join(exe_name), dir.join("bin").join(exe_name)] {
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+
+    if let Some(paths) = env::var_os("PATH") {
+        for dir in env::split_paths(&paths) {
+            let candidate = dir.join(exe_name);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+
+    Err(YouTubeError::ToolNotFound)
+}
+
+/// Parses the JSON emitted by `yt-dlp --flat-playlist --dump-single-json`.
+///
+/// Entries without a valid id are skipped: a malformed item must not abort the
+/// whole result list.
+///
+/// # Errors
+/// Returns [`YouTubeError::InvalidOutput`] if the payload is not a JSON object.
+pub fn parse_search_json(json: &str) -> Result<Vec<Track>, YouTubeError> {
+    let root: Value = serde_json::from_str(json)
+        .map_err(|err| YouTubeError::InvalidOutput(format!("JSON inválido: {err}")))?;
+    let entries = root
+        .get("entries")
+        .and_then(Value::as_array)
+        .ok_or_else(|| YouTubeError::InvalidOutput("campo 'entries' ausente".into()))?;
+
+    let mut tracks = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Some(id) = entry.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let Ok(video_id) = VideoId::parse(id) else {
+            continue;
+        };
+        let title = entry
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Sem título")
+            .to_owned();
+        let artist = entry
+            .get("artist")
+            .or_else(|| entry.get("uploader"))
+            .or_else(|| entry.get("channel"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Artista desconhecido")
+            .to_owned();
+        let album = entry
+            .get("album")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let duration_secs = entry
+            .get("duration")
+            .and_then(Value::as_f64)
+            .filter(|d| d.is_finite() && *d >= 0.0)
+            .and_then(|d| std::time::Duration::try_from_secs_f64(d).ok())
+            .map(|d| d.as_secs());
+        let thumbnail_url = entry
+            .get("thumbnails")
+            .and_then(Value::as_array)
+            .and_then(|list| list.last())
+            .and_then(|t| t.get("url"))
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+            .or_else(|| Some(format!("https://i.ytimg.com/vi/{video_id}/mqdefault.jpg")));
+
+        tracks.push(Track {
+            video_id,
+            title,
+            artist,
+            album,
+            duration_secs,
+            thumbnail_url,
+        });
+    }
+    Ok(tracks)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    #[derive(Default)]
+    struct FakeRunner {
+        calls: Mutex<Vec<Vec<String>>>,
+        output: CommandOutput,
+    }
+
+    impl CommandRunner for std::sync::Arc<FakeRunner> {
+        fn run(&self, _program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError> {
+            self.calls.lock().unwrap().push(args.to_vec());
+            Ok(self.output.clone())
+        }
+    }
+
+    fn gateway(output: CommandOutput) -> YtDlpGateway<std::sync::Arc<FakeRunner>> {
+        let runner = std::sync::Arc::new(FakeRunner {
+            output,
+            ..FakeRunner::default()
+        });
+        YtDlpGateway::new("/fake/yt-dlp", runner)
+    }
+
+    #[test]
+    fn parses_search_results_and_skips_invalid_entries() {
+        let json = r#"{
+            "entries": [
+                {"id":"dQw4w9WgXcQ","title":"Song","uploader":"Artist","duration":213.7,
+                 "thumbnails":[{"url":"https://img/1.jpg"},{"url":"https://img/2.jpg"}]},
+                {"id":"short","title":"Bad"},
+                {"id":"aaaaaaaaaaa","title":"","duration":-1}
+            ]
+        }"#;
+        let tracks = parse_search_json(json).unwrap();
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[0].video_id.as_str(), "dQw4w9WgXcQ");
+        assert_eq!(tracks[0].artist, "Artist");
+        assert_eq!(tracks[0].duration_secs, Some(213));
+        assert_eq!(
+            tracks[0].thumbnail_url.as_deref(),
+            Some("https://img/2.jpg")
+        );
+        assert_eq!(tracks[1].title, "Sem título");
+        assert_eq!(tracks[1].artist, "Artista desconhecido");
+        assert_eq!(tracks[1].duration_secs, None);
+    }
+
+    #[test]
+    fn rejects_payload_without_entries() {
+        assert!(matches!(
+            parse_search_json("{}"),
+            Err(YouTubeError::InvalidOutput(_))
+        ));
+        assert!(matches!(
+            parse_search_json("not json"),
+            Err(YouTubeError::InvalidOutput(_))
+        ));
+    }
+
+    #[test]
+    fn search_passes_the_query_as_one_argument() {
+        let output = CommandOutput {
+            success: true,
+            stdout: r#"{"entries":[]}"#.into(),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        gw.search("lo-fi; rm -rf /", 5).unwrap();
+        let calls = gw.runner.calls.lock().unwrap();
+        assert!(calls[0].contains(&"ytsearch5:lo-fi; rm -rf /".to_string()));
+        assert!(!calls[0].iter().any(|a| a == "sh" || a == "-c"));
+    }
+
+    #[test]
+    fn download_returns_the_reported_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("dQw4w9WgXcQ.m4a");
+        std::fs::write(&file, b"fake").unwrap();
+        let output = CommandOutput {
+            success: true,
+            stdout: format!("\n{}\n", file.display()),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        assert_eq!(gw.download_audio(&id, dir.path()).unwrap(), file);
+    }
+
+    #[test]
+    fn failed_run_is_classified() {
+        let output = CommandOutput {
+            success: false,
+            stdout: String::new(),
+            stderr: "ERROR: Video unavailable".into(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        assert!(matches!(
+            gw.resolve_stream(&id),
+            Err(YouTubeError::Unavailable(_))
+        ));
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "rustsound-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustsound-core.workspace = true
+rustsound-youtube.workspace = true
+rustsound-db.workspace = true
+rustsound-audio.workspace = true
+rustsound-ui.workspace = true
+directories.workspace = true
+eframe.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

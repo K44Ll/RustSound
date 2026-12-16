@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rustsound-core",
+    "crates/rustsound-youtube",
+    "crates/rustsound-db",
+    "crates/rustsound-audio",
+    "crates/rustsound-ui",
+    "crates/rustsound-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+rustsound-core = { path = "crates/rustsound-core" }
+rustsound-youtube = { path = "crates/rustsound-youtube" }
+rustsound-db = { path = "crates/rustsound-db" }
+rustsound-audio = { path = "crates/rustsound-audio" }
+rustsound-ui = { path = "crates/rustsound-ui" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+rusqlite = { version = "0.44", features = ["bundled"] }
+rodio = { version = "0.23", features = ["symphonia-all"] }
+eframe = "0.38"
+egui = "0.38"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+directories = "6"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+doc_markdown = "allow"

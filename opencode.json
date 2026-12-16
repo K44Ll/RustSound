@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "obsidian": {
+        "type": "local",
+        "command": ["npx", "-y", "@bitbonsai/mcpvault@latest", "./knowledge"]
+      },
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:GITHUB_TOKEN}"
+        }
+      },
+      "filesystem": {
+        "type": "local",
+        "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "--confine-roots", "."]
+      },
+      "git": {
+        "type": "local",
+        "command": ["uvx", "mcp-server-git", "--repository", "."]
+      },
+      "fetch": {
+        "type": "local",
+        "command": ["uvx", "mcp-server-fetch"]
+      }
+    }
+  }
+}
