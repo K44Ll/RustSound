@@ -136,8 +136,7 @@ impl Database {
         )?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = stmt.query_map(params![match_expr, limit], row_to_track)?;
-        // One corrupted row must not hide the rest of the result set.
-        Ok(rows.filter_map(Result::ok).collect())
+        collect_tracks(rows)
     }
 
     /// Records a playback in the history table.
@@ -209,8 +208,7 @@ impl Database {
              ORDER BY pi.position",
         )?;
         let rows = stmt.query_map(params![playlist_id], row_to_track)?;
-        // One corrupted row must not hide the rest of the result set.
-        Ok(rows.filter_map(Result::ok).collect())
+        collect_tracks(rows)
     }
 
     /// Number of tracks in the library.
@@ -258,8 +256,7 @@ impl Database {
                 track_count: usize::try_from(count).unwrap_or(0),
             })
         })?;
-        // One corrupted row must not hide the rest of the result set.
-        Ok(rows.filter_map(Result::ok).collect())
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
     /// Replaces the stored session with `session`.
@@ -335,6 +332,24 @@ fn parse_video_id(value: &str) -> Result<VideoId, DbError> {
 #[allow(clippy::cast_possible_truncation)]
 fn volume_to_f32(value: f64) -> f32 {
     value.clamp(0.0, 1.5) as f32
+}
+
+/// Collects tracks, skipping only rows whose stored `video_id` is corrupt.
+///
+/// Any other SQLite error (I/O, malformed database, broken FTS index) is
+/// propagated: silently hiding it would turn corruption into "no results".
+fn collect_tracks(
+    rows: impl Iterator<Item = rusqlite::Result<Track>>,
+) -> Result<Vec<Track>, DbError> {
+    let mut tracks = Vec::new();
+    for row in rows {
+        match row {
+            Ok(track) => tracks.push(track),
+            Err(rusqlite::Error::FromSqlConversionFailure(..)) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Ok(tracks)
 }
 
 fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
