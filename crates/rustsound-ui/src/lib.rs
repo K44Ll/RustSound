@@ -539,6 +539,9 @@ fn apply_spacing(style: &mut egui::Style) {
     style.spacing.interact_size.y = 28.0;
     style.spacing.button_padding = egui::vec2(8.0, 4.0);
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+    // The default side resize handle is ~3 px; widen the grab area without
+    // changing the visual divider.
+    style.interaction.resize_grab_radius_side = 8.0;
     style.text_styles = [
         (egui::TextStyle::Body, egui::FontId::proportional(14.0)),
         (egui::TextStyle::Button, egui::FontId::proportional(14.0)),
