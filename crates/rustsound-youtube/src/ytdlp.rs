@@ -58,6 +58,8 @@ impl CommandRunner for ProcessRunner {
 pub struct YtDlpGateway<R = ProcessRunner> {
     binary: PathBuf,
     runner: R,
+    cookies: Option<PathBuf>,
+    cookies_from_browser: Option<String>,
 }
 
 impl YtDlpGateway<ProcessRunner> {
@@ -71,6 +73,8 @@ impl YtDlpGateway<ProcessRunner> {
         Ok(Self {
             binary,
             runner: ProcessRunner,
+            cookies: None,
+            cookies_from_browser: None,
         })
     }
 }
@@ -81,11 +85,40 @@ impl<R: CommandRunner> YtDlpGateway<R> {
         Self {
             binary: binary.into(),
             runner,
+            cookies: None,
+            cookies_from_browser: None,
+        }
+    }
+
+    /// Uses a Netscape cookie file. This is the escape hatch when YouTube
+    /// demands a sign-in ("confirm you're not a bot").
+    #[must_use]
+    pub fn with_cookies(mut self, path: impl Into<PathBuf>) -> Self {
+        self.cookies = Some(path.into());
+        self
+    }
+
+    /// Reads cookies from an installed browser (`chrome`, `firefox`, ...).
+    #[must_use]
+    pub fn with_cookies_from_browser(mut self, browser: impl Into<String>) -> Self {
+        self.cookies_from_browser = Some(browser.into());
+        self
+    }
+
+    fn cookie_args(&self) -> Vec<String> {
+        if let Some(path) = &self.cookies {
+            vec!["--cookies".into(), path.to_string_lossy().into_owned()]
+        } else if let Some(browser) = &self.cookies_from_browser {
+            vec!["--cookies-from-browser".into(), browser.clone()]
+        } else {
+            Vec::new()
         }
     }
 
     fn run(&self, args: &[String]) -> Result<CommandOutput, YouTubeError> {
-        let output = self.runner.run(&self.binary, args)?;
+        let mut args_with_cookies = self.cookie_args();
+        args_with_cookies.extend_from_slice(args);
+        let output = self.runner.run(&self.binary, &args_with_cookies)?;
         if output.success {
             Ok(output)
         } else {
@@ -225,6 +258,17 @@ pub fn locate_ytdlp() -> Result<PathBuf, YouTubeError> {
         let path = PathBuf::from(explicit);
         if path.is_file() {
             return Ok(path);
+        }
+        // A relative path set by the user should also work when the process
+        // runs from another working directory (tests, shortcuts, CI).
+        if path.is_relative()
+            && let Ok(current) = env::current_exe()
+            && let Some(dir) = current.parent()
+        {
+            let candidate = dir.join(&path);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
         }
     }
 
@@ -489,6 +533,23 @@ mod tests {
             gw.resolve_stream(&id),
             Err(YouTubeError::Network(_))
         ));
+    }
+
+    #[test]
+    fn cookies_are_forwarded_to_ytdlp() {
+        let output = CommandOutput {
+            success: true,
+            stdout: r#"{"entries":[]}"#.into(),
+            stderr: String::new(),
+        };
+        let gw = gateway(output).with_cookies("/tmp/cookies.txt");
+        gw.search("x", 1).unwrap();
+        let calls = gw.runner.calls.lock().unwrap();
+        assert!(
+            calls[0]
+                .windows(2)
+                .any(|pair| pair == ["--cookies", "/tmp/cookies.txt"])
+        );
     }
 
     #[test]
