@@ -56,6 +56,7 @@ pub struct RustSoundApp {
     selected_playlist: Option<i64>,
     preparing: bool,
     style_applied: bool,
+    selected_track: Option<usize>,
     new_playlist_name: String,
     command_tx: Sender<Command>,
     event_rx: Receiver<Event>,
@@ -82,6 +83,7 @@ impl RustSoundApp {
             selected_playlist: None,
             preparing: false,
             style_applied: false,
+            selected_track: None,
             new_playlist_name: String::new(),
             command_tx,
             event_rx,
@@ -388,9 +390,45 @@ impl RustSoundApp {
             });
             return;
         }
+        let len = self.tracks.len();
+        ui.label(egui::RichText::new(format!("{len} faixa(s)")).weak());
+
+        // Keyboard navigation: arrows/Home/End move a selection, Enter plays.
+        // Suspended while a text field owns the keyboard.
+        if !ui.ctx().egui_wants_keyboard_input() {
+            let (up, down, home, end, enter) = ui.input(|input| {
+                (
+                    input.key_pressed(egui::Key::ArrowUp),
+                    input.key_pressed(egui::Key::ArrowDown),
+                    input.key_pressed(egui::Key::Home),
+                    input.key_pressed(egui::Key::End),
+                    input.key_pressed(egui::Key::Enter),
+                )
+            });
+            let mut selected = self.selected_track.unwrap_or(0).min(len - 1);
+            if down {
+                selected = (selected + 1).min(len - 1);
+            }
+            if up {
+                selected = selected.saturating_sub(1);
+            }
+            if home {
+                selected = 0;
+            }
+            if end {
+                selected = len - 1;
+            }
+            self.selected_track = Some(selected);
+            if enter && let Some(track) = self.tracks.get(selected).cloned() {
+                self.queue.select(selected);
+                self.play(track);
+            }
+        }
+
+        let selected_index = self.selected_track;
         let row_height = 40.0;
-        let mut to_play = None;
-        egui::ScrollArea::vertical().show_rows(ui, row_height, self.tracks.len(), |ui, range| {
+        let mut clicked = None;
+        egui::ScrollArea::vertical().show_rows(ui, row_height, len, |ui, range| {
             for index in range {
                 let track = &self.tracks[index];
                 let duration = track.duration_label().unwrap_or_default();
@@ -402,23 +440,86 @@ impl RustSoundApp {
                         ui.horizontal(|ui| {
                             ui.set_height(row_height);
                             ui.add(
-                                egui::Label::new(label)
+                                egui::Button::new(label)
+                                    .frame(false)
                                     .truncate()
-                                    .sense(egui::Sense::click()),
+                                    .selected(selected_index == Some(index)),
                             )
                         })
                         .inner
                     })
                     .inner;
+                if selected_index == Some(index) {
+                    response.scroll_to_me(Some(egui::Align::Center));
+                }
                 if response.clicked() {
-                    to_play = Some(track.clone());
+                    clicked = Some(index);
                 }
             }
         });
-        if let Some(track) = to_play {
-            self.play(track);
+        if let Some(index) = clicked {
+            self.selected_track = Some(index);
+            if let Some(track) = self.tracks.get(index).cloned() {
+                self.queue.select(index);
+                self.play(track);
+            }
         }
     }
+}
+
+#[allow(clippy::cast_possible_truncation)] // masked to 8 bits per channel
+const fn rgb(hex: u32) -> egui::Color32 {
+    egui::Color32::from_rgb(
+        ((hex >> 16) & 0xFF) as u8,
+        ((hex >> 8) & 0xFF) as u8,
+        (hex & 0xFF) as u8,
+    )
+}
+
+fn apply_spacing(style: &mut egui::Style) {
+    // Comfortable desktop density: egui's default target is ~20 px, below the
+    // 24/32 minimum in the design system.
+    style.spacing.interact_size.y = 28.0;
+    style.spacing.button_padding = egui::vec2(8.0, 4.0);
+    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+    style.text_styles = [
+        (egui::TextStyle::Body, egui::FontId::proportional(14.0)),
+        (egui::TextStyle::Button, egui::FontId::proportional(14.0)),
+        (egui::TextStyle::Small, egui::FontId::proportional(12.0)),
+        (egui::TextStyle::Heading, egui::FontId::proportional(20.0)),
+        (egui::TextStyle::Monospace, egui::FontId::monospace(13.0)),
+    ]
+    .into();
+}
+
+#[allow(clippy::unreadable_literal)] // palette hex values
+fn apply_palette(style: &mut egui::Style, dark: bool) {
+    let visuals = &mut style.visuals;
+    let (panel, raised, extreme, text, text2, accent, selection) = if dark {
+        (
+            0x1B1815, 0x25211D, 0x12100E, 0xF5F0E8, 0xC4BBAF, 0xF2A65A, 0x33271B,
+        )
+    } else {
+        (
+            0xFFFDF8, 0xFFFFFF, 0xF5F1E9, 0x1E1A16, 0x4E463E, 0x9C3F12, 0xF3E1D2,
+        )
+    };
+    visuals.panel_fill = rgb(panel);
+    visuals.window_fill = rgb(raised);
+    visuals.extreme_bg_color = rgb(extreme);
+    visuals.faint_bg_color = rgb(raised);
+    visuals.selection.bg_fill = rgb(selection);
+    visuals.selection.stroke = egui::Stroke::new(1.0, rgb(accent));
+    visuals.hyperlink_color = rgb(accent);
+    visuals.error_fg_color = if dark { rgb(0xFF8075) } else { rgb(0xB3261E) };
+    visuals.warn_fg_color = if dark { rgb(0xF2C14E) } else { rgb(0x7A4D00) };
+    visuals.widgets.noninteractive.fg_stroke.color = rgb(text);
+    visuals.widgets.inactive.fg_stroke.color = rgb(text2);
+    visuals.widgets.hovered.fg_stroke.color = rgb(text);
+    visuals.widgets.active.fg_stroke.color = rgb(text);
+    visuals.widgets.inactive.bg_fill = rgb(raised);
+    visuals.widgets.hovered.bg_fill = if dark { rgb(0x2E2924) } else { rgb(0xF3E1D2) };
+    visuals.widgets.active.bg_fill = rgb(selection);
 }
 
 impl eframe::App for RustSoundApp {
@@ -426,12 +527,13 @@ impl eframe::App for RustSoundApp {
         self.drain_events();
 
         if !self.style_applied {
-            // Comfortable desktop density: egui's default target is ~20 px,
-            // below the 24/32 minimum in the design system.
-            ui.ctx().all_styles_mut(|style| {
-                style.spacing.interact_size.y = 28.0;
-                style.spacing.button_padding = egui::vec2(8.0, 4.0);
-            });
+            let ctx = ui.ctx().clone();
+            for theme in [egui::Theme::Dark, egui::Theme::Light] {
+                let mut style = (*ctx.style_of(theme)).clone();
+                apply_spacing(&mut style);
+                apply_palette(&mut style, theme == egui::Theme::Dark);
+                ctx.set_style_of(theme, style);
+            }
             self.style_applied = true;
         }
 

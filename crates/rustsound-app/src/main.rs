@@ -16,7 +16,7 @@ use rustsound_audio::RodioAudio;
 use rustsound_core::{AudioControl, Command, DEFAULT_VOLUME, Event, Track, VideoId};
 use rustsound_db::{Database, SessionState};
 use rustsound_ui::{RustSoundApp, UnavailableAudio};
-use rustsound_youtube::{YouTubeError, YouTubeGateway, YtDlpGateway};
+use rustsound_youtube::{InnertubeSearch, YouTubeError, YouTubeGateway, YtDlpGateway};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> eframe::Result {
@@ -77,6 +77,7 @@ fn main() -> eframe::Result {
 /// command answers with exactly one event so the UI can track pending work.
 struct Controller {
     gateway: Result<YtDlpGateway, YouTubeError>,
+    innertube: InnertubeSearch,
     db: Option<Database>,
     events: mpsc::Sender<Event>,
     cache_dir: PathBuf,
@@ -106,6 +107,7 @@ impl Controller {
         };
         Self {
             gateway,
+            innertube: InnertubeSearch::new(),
             db,
             events,
             cache_dir,
@@ -139,9 +141,14 @@ impl Controller {
     }
 
     fn search(&mut self, query: String, limit: usize) {
-        let result = match &self.gateway {
-            Ok(gateway) => gateway.search(&query, limit),
-            Err(_) => Err(YouTubeError::ToolNotFound),
+        // InnerTube first: pure Rust, no external process. yt-dlp is the
+        // fallback when YouTube changes the web response.
+        let result = match self.innertube.search(&query, limit) {
+            Ok(tracks) if !tracks.is_empty() => Ok(tracks),
+            other => match &self.gateway {
+                Ok(gateway) => gateway.search(&query, limit).or(other),
+                Err(_) => other,
+            },
         };
         match result {
             Ok(tracks) => {

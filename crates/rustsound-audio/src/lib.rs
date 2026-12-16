@@ -51,7 +51,9 @@ impl AudioControl for RodioAudio {
         if !self.player.empty() {
             self.player.clear();
         }
-        self.player.append(decoder);
+        // Short fade-in avoids the click when a track starts or replaces another.
+        self.player
+            .append(rodio::Source::fade_in(decoder, Duration::from_millis(40)));
         self.player.play();
         Ok(())
     }
