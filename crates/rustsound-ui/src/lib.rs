@@ -279,6 +279,10 @@ impl RustSoundApp {
                     .desired_width(100.0),
             );
             self.text_focus |= name_field.has_focus();
+            if name_field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                // The same Enter must not reach the track list.
+                self.enter_consumed = true;
+            }
             if ui.button("Nova playlist").clicked() {
                 let name = self.new_playlist_name.trim().to_owned();
                 if !name.is_empty() {
@@ -415,7 +419,10 @@ impl RustSoundApp {
         // Keyboard navigation: arrows/Home/End move a selection, Enter plays.
         // Suspended while a text field owns the keyboard, and Enter is ignored
         // when the search field already consumed it in this frame.
-        if !self.text_focus {
+        // Never steal keys from a focused widget (button, slider, playlist row):
+        // egui already turns Enter into a synthetic click there.
+        let no_widget_focus = ui.ctx().memory(|memory| memory.focused().is_none());
+        if !self.text_focus && no_widget_focus {
             let (up, down, home, end, enter) = ui.input(|input| {
                 (
                     input.key_pressed(egui::Key::ArrowUp),
@@ -425,12 +432,13 @@ impl RustSoundApp {
                     input.key_pressed(egui::Key::Enter),
                 )
             });
+            let had_selection = self.selected_track.is_some();
             let mut selected = self.selected_track.unwrap_or(0).min(len - 1);
             let moved = up || down || home || end;
-            if down {
+            if down && had_selection {
                 selected = (selected + 1).min(len - 1);
             }
-            if up {
+            if up && had_selection {
                 selected = selected.saturating_sub(1);
             }
             if home {
@@ -448,19 +456,21 @@ impl RustSoundApp {
                 && !self.enter_consumed
                 && let Some(track) = self.tracks.get(selected).cloned()
             {
+                self.selected_track = Some(selected);
                 self.queue.select(selected);
                 self.play(track);
             }
         }
-        self.enter_consumed = false;
 
         let selected_index = self.selected_track;
         let row_height = 40.0;
         let mut clicked = None;
         let mut scroll = egui::ScrollArea::vertical();
         if let Some(target) = self.scroll_target.take() {
+            // `show_rows` advances by row height plus item spacing.
+            let row_step = row_height + ui.spacing().item_spacing.y;
             #[allow(clippy::cast_precision_loss)]
-            let offset = (target as f32 * row_height - 120.0).max(0.0);
+            let offset = (target as f32 * row_step - 120.0).max(0.0);
             scroll = scroll.vertical_scroll_offset(offset);
         }
         scroll.show_rows(ui, row_height, len, |ui, range| {

@@ -299,10 +299,13 @@ fn text_of(value: Option<&Value>) -> Option<String> {
         return Some(text.to_owned());
     }
     let runs = value.get("runs")?.as_array()?;
-    runs.iter()
-        .find_map(|run| run.get("text").and_then(Value::as_str))
-        .filter(|text| !text.is_empty())
-        .map(ToOwned::to_owned)
+    // Highlighted search results split the title into several runs; joining
+    // them avoids truncating "Artist - Song" to its first fragment.
+    let text: String = runs
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .collect();
+    (!text.is_empty()).then_some(text)
 }
 
 fn thumbnail_of(value: &Value) -> Option<String> {
