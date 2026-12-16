@@ -3,6 +3,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -73,21 +74,25 @@ impl CommandRunner for ProcessRunner {
         })?;
 
         // Drain both pipes on their own threads. Waiting for exit first would
-        // deadlock as soon as yt-dlp fills a pipe buffer.
-        let stdout_reader = child.stdout.take().map(|mut pipe| {
+        // deadlock as soon as yt-dlp fills a pipe buffer. Results come back
+        // through channels so collection also has a deadline: a grandchild
+        // holding the pipe must never block us.
+        let (stdout_tx, stdout_rx) = mpsc::channel();
+        let (stderr_tx, stderr_rx) = mpsc::channel();
+        if let Some(mut pipe) = child.stdout.take() {
             std::thread::spawn(move || {
                 let mut buffer = Vec::new();
                 let _ = pipe.read_to_end(&mut buffer);
-                buffer
-            })
-        });
-        let stderr_reader = child.stderr.take().map(|mut pipe| {
+                let _ = stdout_tx.send(buffer);
+            });
+        }
+        if let Some(mut pipe) = child.stderr.take() {
             std::thread::spawn(move || {
                 let mut buffer = Vec::new();
                 let _ = pipe.read_to_end(&mut buffer);
-                buffer
-            })
-        });
+                let _ = stderr_tx.send(buffer);
+            });
+        }
 
         let start = Instant::now();
         let status = loop {
