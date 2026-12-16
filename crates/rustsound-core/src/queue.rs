@@ -67,6 +67,13 @@ impl Queue {
         self.repeat = repeat;
     }
 
+    /// Moves the cursor to `index` when it is in bounds.
+    pub fn select(&mut self, index: usize) {
+        if index < self.items.len() {
+            self.current = Some(index);
+        }
+    }
+
     /// Inserts a track right after the current one (or at the front).
     pub fn play_next(&mut self, track: Track) {
         let at = self.current.map_or(0, |i| i + 1);
@@ -216,6 +223,16 @@ mod tests {
         assert_eq!(queue.current().unwrap().video_id.as_str(), "bbbbbbbbbbb");
         queue.remove(0);
         assert!(queue.current().is_none());
+    }
+
+    #[test]
+    fn select_moves_within_bounds_only() {
+        let mut queue = Queue::new();
+        queue.set_items(vec![track("aaaaaaaaaaa"), track("bbbbbbbbbbb")]);
+        queue.select(1);
+        assert_eq!(queue.current().unwrap().video_id.as_str(), "bbbbbbbbbbb");
+        queue.select(9);
+        assert_eq!(queue.current().unwrap().video_id.as_str(), "bbbbbbbbbbb");
     }
 
     #[test]
