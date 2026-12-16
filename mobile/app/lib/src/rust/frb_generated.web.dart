@@ -36,6 +36,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  MobileStream dco_decode_mobile_stream(dynamic raw);
+
+  @protected
   MobileTrack dco_decode_mobile_track(dynamic raw);
 
   @protected
@@ -67,6 +70,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  MobileStream sse_decode_mobile_stream(SseDeserializer deserializer);
 
   @protected
   MobileTrack sse_decode_mobile_track(SseDeserializer deserializer);
@@ -112,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_mobile_stream(MobileStream self, SseSerializer serializer);
 
   @protected
   void sse_encode_mobile_track(MobileTrack self, SseSerializer serializer);

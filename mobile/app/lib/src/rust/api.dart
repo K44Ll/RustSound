@@ -7,7 +7,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`
 
 /// Searches YouTube through InnerTube (no external process).
 ///
@@ -16,9 +16,36 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<List<MobileTrack>> search({required String query, required int limit}) =>
     RustLib.instance.api.crateApiSearch(query: query, limit: limit);
 
+/// Resolves a direct audio stream URL for `video_id`.
+///
+/// # Errors
+/// Returns a human-readable message when the video is unplayable, the network
+/// fails, or only ciphered URLs are available.
+Future<MobileStream> resolveStream({required String videoId}) =>
+    RustLib.instance.api.crateApiResolveStream(videoId: videoId);
+
 /// Formats a duration for the mobile list (`m:ss` / `h:mm:ss`).
 Future<String> formatDuration({required BigInt totalSecs}) =>
     RustLib.instance.api.crateApiFormatDuration(totalSecs: totalSecs);
+
+/// A resolved audio stream for the mobile player.
+class MobileStream {
+  final String url;
+  final String? mime;
+
+  const MobileStream({required this.url, this.mime});
+
+  @override
+  int get hashCode => url.hashCode ^ mime.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MobileStream &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          mime == other.mime;
+}
 
 /// A track crossing the FFI boundary.
 class MobileTrack {

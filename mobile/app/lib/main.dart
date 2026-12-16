@@ -12,6 +12,9 @@ import 'src/rust/frb_generated.dart';
 /// not change when the native backend lands.
 abstract interface class MusicBackend {
   Future<List<Track>> search(String query);
+
+  /// Direct audio URL for [videoId], or null when the backend has none.
+  Future<String?> resolveStream(String videoId);
 }
 
 class Track {
@@ -44,6 +47,9 @@ class DemoBackend implements MusicBackend {
   ];
 
   @override
+  Future<String?> resolveStream(String videoId) async => null;
+
+  @override
   Future<List<Track>> search(String query) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     final normalized = query.trim().toLowerCase();
@@ -63,6 +69,12 @@ Future<void> main() async {
 
 /// Calls the Rust core (`mobile/rustsound-mobile`) through the generated bridge.
 class RustBackend implements MusicBackend {
+  @override
+  Future<String?> resolveStream(String videoId) async {
+    final stream = await rust_api.resolveStream(videoId: videoId);
+    return stream.url;
+  }
+
   @override
   Future<List<Track>> search(String query) async {
     final hits = await rust_api.search(query: query, limit: 20);
@@ -138,12 +150,22 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _playing = false);
       return;
     }
-    if (player.audioSource == null) {
-      // Placeholder tone until the Rust core exposes a YouTube stream URL.
-      await player.setAsset('assets/tone.wav');
+    try {
+      final url = await widget.backend.resolveStream(_current!.id);
+      if (url == null) {
+        // Demo backend: local tone so the transport remains testable.
+        if (player.audioSource == null) {
+          await player.setAsset('assets/tone.wav');
+        }
+      } else {
+        await player.setUrl(url);
+      }
+      await player.play();
+      if (mounted) setState(() => _playing = true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _status = 'Falha ao resolver o stream: $error');
     }
-    await player.play();
-    if (mounted) setState(() => _playing = true);
   }
 
   Future<void> _search() async {

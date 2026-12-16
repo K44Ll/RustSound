@@ -13,7 +13,7 @@ crate-type = ["cdylib", "lib"]
 rustsound-core.workspace = true
 rustsound-youtube.workspace = true
 serde.workspace = true
-flutter_rust_bridge = "2.13.0"
+flutter_rust_bridge = "=2.13.0"
 
 [lints]
 workspace = true
