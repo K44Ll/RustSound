@@ -115,7 +115,8 @@ impl CommandRunner for ProcessRunner {
             std::thread::sleep(POLL_INTERVAL);
         };
 
-        let drain_deadline = Duration::from_secs(1);
+        // Generous: a slow reader must not be mistaken for an empty output.
+        let drain_deadline = Duration::from_secs(10);
         let stdout = stdout_rx.recv_timeout(drain_deadline).unwrap_or_default();
         let stderr = stderr_rx.recv_timeout(drain_deadline).unwrap_or_default();
         Ok(CommandOutput {
