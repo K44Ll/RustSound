@@ -1,6 +1,6 @@
 # RustSound Mobile (Android)
 
-Planejamento do port Android. **Nenhum APK foi gerado**: este ambiente não tem Android SDK/NDK nem Flutter SDK. O que existe aqui é a arquitetura decidida, os riscos e o caminho de build.
+Port Android. O APK release é gerado localmente (Flutter 3.50.3 + Android SDK 36 + NDK 28.2) e já foi anexado aos releases beta como **debug-signed**, sem validação em dispositivo real. O que existe aqui é a arquitetura decidida, os riscos, o caminho de build e o código do app.
 
 ## Decisão de arquitetura (2026-12-16)
 
