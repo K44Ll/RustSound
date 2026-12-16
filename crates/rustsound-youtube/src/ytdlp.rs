@@ -357,7 +357,10 @@ fn cleanup_partial(cache_dir: &Path, video_id: &VideoId) {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or_default();
-        if name.starts_with(&prefix) && name.ends_with(".part") {
+        let is_partial = path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("part"));
+        if name.starts_with(&prefix) && is_partial {
             let _ = std::fs::remove_file(path);
         }
     }
