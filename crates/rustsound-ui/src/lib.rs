@@ -167,10 +167,11 @@ impl RustSoundApp {
         ui.horizontal(|ui| {
             ui.heading("RustSound");
             ui.add_space(16.0);
+            let field_width = (ui.available_width() - 90.0).max(120.0);
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.query)
                     .hint_text("Buscar no YouTube…")
-                    .desired_width(f32::INFINITY),
+                    .desired_width(field_width),
             );
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 self.start_search();
