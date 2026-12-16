@@ -70,6 +70,50 @@ O vault oficial é `knowledge/vault/`. Use o MCP do Obsidian (`tools.obsidian.*`
 - Prefira tipos e enums a flags booleanas e `Option` mutuamente exclusivos.
 - Comentários explicam *por quê*, não *o quê*.
 
+## MCPs usados
+
+Os MCPs são configurados em `opencode.json` (formato `mcp.servers` do OpenCode). Se algum não estiver disponível na sessão, instale as dependências abaixo e reinicie o cliente.
+
+| Nome | Para quê | Comando em `opencode.json` | Requisitos |
+|---|---|---|---|
+| `obsidian` | Ler/escrever notas do vault em `./knowledge` | `npx -y @bitbonsai/mcpvault@latest ./knowledge` | Node.js + `npx` |
+| `filesystem` | Ler/gravar arquivos confinados à raiz do repositório | `npx -y @modelcontextprotocol/server-filesystem --confine-roots .` | Node.js + `npx` |
+| `git` | Operações Git no repositório | `uvx mcp-server-git --repository .` | `uv` (Python) |
+| `fetch` | Buscar conteúdo HTTP | `uvx mcp-server-fetch` | `uv` (Python) |
+| `github` | Issues, PRs, código, releases | remoto `https://api.githubcopilot.com/mcp/` com header `Authorization: Bearer {env:GITHUB_TOKEN}` | Variável de ambiente `GITHUB_TOKEN` |
+
+Instalação das bases:
+
+```sh
+# Node (npx) - para obsidian e filesystem
+node --version && npm --version
+
+# uv/uvx - para git e fetch
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv --version
+
+# GitHub - o token NUNCA vai para o repositório
+export GITHUB_TOKEN=...
+```
+
+Snippet mínimo de configuração (sem credenciais):
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "obsidian": { "type": "local", "command": ["npx", "-y", "@bitbonsai/mcpvault@latest", "./knowledge"] },
+      "filesystem": { "type": "local", "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "--confine-roots", "."] },
+      "git": { "type": "local", "command": ["uvx", "mcp-server-git", "--repository", "."] },
+      "fetch": { "type": "local", "command": ["uvx", "mcp-server-fetch"] },
+      "github": { "type": "remote", "url": "https://api.githubcopilot.com/mcp/", "oauth": false, "headers": { "Authorization": "Bearer {env:GITHUB_TOKEN}" } }
+    }
+  }
+}
+```
+
+Verificação: reinicie o cliente e confirme que as ferramentas `tools.obsidian.*`, `tools.filesystem.*`, `tools.git.*`, `tools.fetch.*` e `tools.github.*` aparecem na sessão. Opcional para Android: o `Droid-Lab-MCP` (https://github.com/cirkasssian/Droid-Lab-MCP) controla emulador/dispositivo, mas não está registrado neste repositório.
+
 ## Estado atual
 
-Primeiro release Windows publicado (`v1.0.0`), qualidade alpha. Rodada 1 de revisão com 10 agentes em andamento; port Android em planejamento. Nenhum número de performance foi medido.
+Releases até `v1.0.5` (beta) com Windows, APK Android e código mobile. Desktop com 74 testes no workspace e clippy limpo na última execução completa; o APK mobile é debug-signed e não foi validado em dispositivo real. Nenhum número de performance foi medido.
