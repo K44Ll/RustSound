@@ -40,6 +40,29 @@ pub fn search(query: &str, limit: u32) -> Result<Vec<MobileTrack>, String> {
         .map_err(|err| format!("falha na busca: {err}"))
 }
 
+/// A resolved audio stream for the mobile player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MobileStream {
+    pub url: String,
+    pub mime: Option<String>,
+}
+
+/// Resolves a direct audio stream URL for `video_id`.
+///
+/// # Errors
+/// Returns a human-readable message when the video is unplayable, the network
+/// fails, or only ciphered URLs are available.
+pub fn resolve_stream(video_id: &str) -> Result<MobileStream, String> {
+    let id = rustsound_core::VideoId::parse(video_id).map_err(|err| err.to_string())?;
+    InnertubeSearch::new()
+        .resolve_audio_stream(&id)
+        .map(|stream| MobileStream {
+            url: stream.url,
+            mime: stream.mime,
+        })
+        .map_err(|err| err.to_string())
+}
+
 /// Formats a duration for the mobile list (`m:ss` / `h:mm:ss`).
 #[must_use]
 pub fn format_duration(total_secs: u64) -> String {

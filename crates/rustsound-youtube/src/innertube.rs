@@ -13,6 +13,8 @@
 use std::{collections::HashSet, fmt, time::Duration};
 
 use rustsound_core::{Track, VideoId};
+
+use crate::gateway::StreamUrl;
 use serde_json::Value;
 use ureq::Agent;
 
@@ -20,6 +22,9 @@ use crate::gateway::YouTubeError;
 
 /// InnerTube search endpoint (the same one the YouTube web client uses).
 pub const SEARCH_ENDPOINT: &str = "https://www.youtube.com/youtubei/v1/search";
+
+/// Player endpoint used to resolve an audio stream URL.
+pub const PLAYER_ENDPOINT: &str = "https://www.youtube.com/youtubei/v1/player";
 
 /// Web client version sent in the request context.
 pub const CLIENT_VERSION: &str = "2.20250101.00.00";
@@ -95,6 +100,97 @@ impl InnertubeSearch {
             .map_err(|err| YouTubeError::Network(err.to_string()))?;
         parse_search_response(&text, limit)
     }
+
+    /// Resolves a direct audio stream URL through the InnerTube player.
+    ///
+    /// # Errors
+    /// Returns [`YouTubeError`] when the video is unplayable, the response is
+    /// unusable, or only ciphered URLs (requiring signature deciphering) exist.
+    pub fn resolve_audio_stream(&self, video_id: &VideoId) -> Result<StreamUrl, YouTubeError> {
+        let body = serde_json::json!({
+            "context": { "client": {
+                "clientName": "ANDROID",
+                "clientVersion": "19.44.38",
+                "androidSdkVersion": 34,
+                "hl": "pt",
+                "gl": "BR"
+            }},
+            "videoId": video_id.as_str(),
+            "contentCheckOk": true,
+            "racyCheckOk": true
+        });
+        let response = self
+            .agent
+            .post(PLAYER_ENDPOINT)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .send(body.to_string())
+            .map_err(map_transport_error)?;
+        let mut response_body = response.into_body();
+        let text = response_body
+            .with_config()
+            .limit(MAX_BODY_BYTES)
+            .read_to_string()
+            .map_err(|err| YouTubeError::Network(err.to_string()))?;
+        parse_player_response(&text)
+    }
+}
+
+/// Extracts the best direct audio stream from a player response.
+///
+/// Formats that only expose \`signatureCipher\` are skipped: deciphering is not
+/// implemented, and pretending otherwise would hand the player an unusable URL.
+///
+/// # Errors
+/// Returns [`YouTubeError::Unavailable`] for unplayable videos and
+/// [`YouTubeError::InvalidOutput`] when no direct audio format exists.
+pub fn parse_player_response(json: &str) -> Result<StreamUrl, YouTubeError> {
+    let root: Value = serde_json::from_str(json)
+        .map_err(|err| YouTubeError::InvalidOutput(format!("JSON inválido: {err}")))?;
+    let status = root
+        .pointer("/playabilityStatus/status")
+        .and_then(Value::as_str)
+        .unwrap_or("OK");
+    if status != "OK" {
+        let reason = root
+            .pointer("/playabilityStatus/reason")
+            .and_then(Value::as_str)
+            .unwrap_or(status);
+        return Err(YouTubeError::Unavailable(reason.to_owned()));
+    }
+    let formats = root
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(Value::as_array)
+        .ok_or_else(|| YouTubeError::InvalidOutput("sem adaptiveFormats".into()))?;
+    let best = formats
+        .iter()
+        .filter(|format| {
+            format
+                .get("mimeType")
+                .and_then(Value::as_str)
+                .is_some_and(|mime| mime.starts_with("audio/"))
+        })
+        .filter(|format| format.get("url").and_then(Value::as_str).is_some())
+        .max_by_key(|format| format.get("bitrate").and_then(Value::as_u64).unwrap_or(0))
+        .ok_or_else(|| {
+            YouTubeError::Unavailable("nenhum stream de áudio direto disponível".into())
+        })?;
+    let url = best
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| YouTubeError::InvalidOutput("formato sem url".into()))?;
+    let mime = best
+        .get("mimeType")
+        .and_then(Value::as_str)
+        .unwrap_or("audio/unknown")
+        .split(';')
+        .next()
+        .unwrap_or("audio/unknown")
+        .to_owned();
+    Ok(StreamUrl {
+        url: url.to_owned(),
+        mime: Some(mime),
+    })
 }
 
 impl Default for InnertubeSearch {
