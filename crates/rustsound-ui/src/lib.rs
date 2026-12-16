@@ -279,11 +279,13 @@ impl RustSoundApp {
                     .desired_width(100.0),
             );
             self.text_focus |= name_field.has_focus();
-            if name_field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            let submitted =
+                name_field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if submitted {
                 // The same Enter must not reach the track list.
                 self.enter_consumed = true;
             }
-            if ui.button("Nova playlist").clicked() {
+            if ui.button("Nova playlist").clicked() || submitted {
                 let name = self.new_playlist_name.trim().to_owned();
                 if !name.is_empty() {
                     self.send(Command::CreatePlaylist { name });
@@ -422,7 +424,7 @@ impl RustSoundApp {
         // Never steal keys from a focused widget (button, slider, playlist row):
         // egui already turns Enter into a synthetic click there.
         let no_widget_focus = ui.ctx().memory(|memory| memory.focused().is_none());
-        if !self.text_focus && no_widget_focus {
+        if !self.text_focus {
             let (up, down, home, end, enter) = ui.input(|input| {
                 (
                     input.key_pressed(egui::Key::ArrowUp),
@@ -453,6 +455,7 @@ impl RustSoundApp {
                 self.scroll_target = Some(selected);
             }
             if enter
+                && no_widget_focus
                 && !self.enter_consumed
                 && let Some(track) = self.tracks.get(selected).cloned()
             {
@@ -617,6 +620,8 @@ impl eframe::App for RustSoundApp {
             ui.separator();
             self.track_list(ui);
         });
+        // One-frame ownership: set by the search/name fields, read by the list.
+        self.enter_consumed = false;
     }
 
     /// Persists the queue, current track and volume before the process exits.
