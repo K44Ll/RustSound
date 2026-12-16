@@ -1,0 +1,18 @@
+[package]
+name = "rustsound-mobile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Núcleo Rust compartilhado com o app Android do RustSound"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+rustsound-core.workspace = true
+rustsound-youtube.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

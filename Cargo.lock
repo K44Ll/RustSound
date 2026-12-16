@@ -3338,6 +3338,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustsound-mobile"
+version = "1.0.0"
+dependencies = [
+ "rustsound-core",
+ "rustsound-youtube",
+ "serde",
+]
+
+[[package]]
 name = "rustsound-ui"
 version = "1.0.0"
 dependencies = [
