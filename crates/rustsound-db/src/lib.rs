@@ -58,10 +58,11 @@ impl Database {
     }
 
     fn from_connection(conn: Connection) -> Result<Self, DbError> {
+        // busy_timeout first: switching to WAL can need a lock.
+        conn.pragma_update(None, "busy_timeout", 5_000)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "trusted_schema", "OFF")?;
-        conn.pragma_update(None, "busy_timeout", 5_000)?;
         let mut db = Self { conn };
         db.migrate()?;
         Ok(db)
@@ -310,13 +311,14 @@ impl Database {
         let stored = stmt.query_map([], |row| row.get::<_, String>(0))?;
         let mut queue = Vec::new();
         for video_id in stored {
-            queue.push(parse_video_id(&video_id?)?);
+            // One stale id must not make the whole session unrecoverable.
+            if let Ok(video_id) = parse_video_id(&video_id?) {
+                queue.push(video_id);
+            }
         }
         Ok(Some(SessionState {
             queue,
-            current: current
-                .map(|video_id| parse_video_id(&video_id))
-                .transpose()?,
+            current: current.and_then(|video_id| parse_video_id(&video_id).ok()),
             volume: volume_to_f32(volume),
         }))
     }

@@ -47,7 +47,10 @@ impl AudioControl for RodioAudio {
             .map_err(|err| format!("não foi possível abrir {}: {err}", path.display()))?;
         let decoder = Decoder::try_from(BufReader::new(file))
             .map_err(|err| format!("formato de áudio não suportado: {err}"))?;
-        self.player.clear();
+        // clear() waits for the audio thread; skip it when nothing is queued.
+        if !self.player.empty() {
+            self.player.clear();
+        }
         self.player.append(decoder);
         self.player.play();
         Ok(())
@@ -62,7 +65,9 @@ impl AudioControl for RodioAudio {
     }
 
     fn stop(&mut self) {
-        self.player.clear();
+        if !self.player.empty() {
+            self.player.clear();
+        }
     }
 
     fn set_volume(&mut self, volume: f32) {

@@ -159,8 +159,9 @@ impl RustSoundApp {
                         self.playing = true;
                     }
                     Err(err) => {
+                        // Keep the previous track's state: a failure to open
+                        // the next file does not stop audio already playing.
                         self.status = err;
-                        self.playing = false;
                     }
                 },
                 Event::Playlists { playlists } => {
@@ -195,6 +196,7 @@ impl RustSoundApp {
                     }
                     if !tracks.is_empty() {
                         self.status = format!("Sessão restaurada: {} faixa(s).", tracks.len());
+                        self.now_playing = self.queue.current().cloned();
                         self.tracks = tracks;
                     }
                 }
@@ -213,8 +215,9 @@ impl RustSoundApp {
         ui.horizontal(|ui| {
             ui.heading("RustSound");
             ui.add_space(16.0);
-            let field_width = (ui.available_width() - 90.0).max(120.0);
             let label = ui.label("Buscar no YouTube");
+            // The label already consumed part of the row: measure after it.
+            let field_width = (ui.available_width() - 90.0).max(120.0);
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.query)
                     .hint_text("Artista, música…")
@@ -316,6 +319,12 @@ impl RustSoundApp {
                 if self.playing {
                     self.audio.pause();
                     self.playing = false;
+                } else if self.audio.is_finished() {
+                    // Nothing is loaded (fresh start or restored session):
+                    // prepare the selected track instead of resuming silence.
+                    if let Some(track) = self.now_playing.clone() {
+                        self.play(track);
+                    }
                 } else {
                     self.audio.resume();
                     self.playing = true;
@@ -333,7 +342,7 @@ impl RustSoundApp {
             }
             ui.add_space(12.0);
             if let Some(track) = &self.now_playing {
-                ui.label(format!("{} — {}", track.title, track.artist));
+                ui.add(egui::Label::new(format!("{} — {}", track.title, track.artist)).truncate());
             } else {
                 ui.label("Nada tocando");
             }
@@ -366,7 +375,7 @@ impl RustSoundApp {
                 let label = format!("{}  ·  {}  ·  {}", track.title, track.artist, duration);
                 let response = ui.add_sized(
                     [ui.available_width(), row_height],
-                    egui::Button::new(label).frame(false),
+                    egui::Button::new(label).frame(false).truncate(),
                 );
                 if response.clicked() {
                     to_play = Some(track.clone());
@@ -430,7 +439,12 @@ impl eframe::App for RustSoundApp {
             .iter()
             .map(|track| track.video_id.clone())
             .collect();
-        let current = self.queue.current().map(|track| track.video_id.clone());
+        // What was actually playing wins over the queue cursor.
+        let current = self
+            .now_playing
+            .as_ref()
+            .or_else(|| self.queue.current())
+            .map(|track| track.video_id.clone());
         if self
             .command_tx
             .send(Command::SaveSession {

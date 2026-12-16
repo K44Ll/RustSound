@@ -23,8 +23,14 @@ pub struct CommandOutput {
 /// real `yt-dlp` binary.
 pub trait CommandRunner: Send + Sync {
     /// # Errors
-    /// Returns [`YouTubeError::ToolNotFound`] when the program cannot be spawned.
-    fn run(&self, program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError>;
+    /// Returns [`YouTubeError::ToolNotFound`] when the program cannot be spawned,
+    /// or [`YouTubeError::Network`] when `timeout` expires.
+    fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        timeout: Duration,
+    ) -> Result<CommandOutput, YouTubeError>;
 }
 
 /// Runs real child processes, without a shell.
@@ -34,23 +40,54 @@ pub trait CommandRunner: Send + Sync {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ProcessRunner;
 
-/// Hard bound for one extractor invocation. A stuck yt-dlp must never wedge
-/// the controller thread (and with it, shutdown and the pending counter).
-const PROCESS_TIMEOUT: Duration = Duration::from_secs(300);
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
+/// Metadata operations must fail fast; a full audio download may take longer.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(60);
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(60);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(900);
+
 impl CommandRunner for ProcessRunner {
-    fn run(&self, program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError> {
-        let mut child = Command::new(program)
+    fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        timeout: Duration,
+    ) -> Result<CommandOutput, YouTubeError> {
+        let mut command = Command::new(program);
+        command
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|err| match err.kind() {
-                std::io::ErrorKind::NotFound => YouTubeError::ToolNotFound,
-                _ => YouTubeError::Process(err.to_string()),
-            })?;
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // Never flash a console window for the extractor.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn().map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => YouTubeError::ToolNotFound,
+            _ => YouTubeError::Process(err.to_string()),
+        })?;
+
+        // Drain both pipes on their own threads. Waiting for exit first would
+        // deadlock as soon as yt-dlp fills a pipe buffer.
+        let stdout_reader = child.stdout.take().map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut buffer = Vec::new();
+                let _ = pipe.read_to_end(&mut buffer);
+                buffer
+            })
+        });
+        let stderr_reader = child.stderr.take().map(|mut pipe| {
+            std::thread::spawn(move || {
+                let mut buffer = Vec::new();
+                let _ = pipe.read_to_end(&mut buffer);
+                buffer
+            })
+        });
 
         let start = Instant::now();
         let status = loop {
@@ -60,31 +97,27 @@ impl CommandRunner for ProcessRunner {
             {
                 break status;
             }
-            if start.elapsed() >= PROCESS_TIMEOUT {
+            if start.elapsed() >= timeout {
                 let _ = child.kill();
                 let _ = child.wait();
+                // Do not join the readers here: a grandchild process can keep
+                // the pipe open and joining would hang past the deadline.
                 return Err(YouTubeError::Network(format!(
                     "yt-dlp excedeu {} s",
-                    PROCESS_TIMEOUT.as_secs()
+                    timeout.as_secs()
                 )));
             }
             std::thread::sleep(POLL_INTERVAL);
         };
 
-        let mut stdout = String::new();
-        if let Some(mut pipe) = child.stdout.take() {
-            pipe.read_to_string(&mut stdout)
-                .map_err(|err| YouTubeError::Process(err.to_string()))?;
-        }
-        let mut stderr = String::new();
-        if let Some(mut pipe) = child.stderr.take() {
-            pipe.read_to_string(&mut stderr)
-                .map_err(|err| YouTubeError::Process(err.to_string()))?;
-        }
+        let stdout =
+            stdout_reader.map_or_else(Vec::new, |handle| handle.join().unwrap_or_default());
+        let stderr =
+            stderr_reader.map_or_else(Vec::new, |handle| handle.join().unwrap_or_default());
         Ok(CommandOutput {
             success: status.success(),
-            stdout,
-            stderr,
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
         })
     }
 }
@@ -155,10 +188,10 @@ impl<R: CommandRunner> YtDlpGateway<R> {
         }
     }
 
-    fn run(&self, args: &[String]) -> Result<CommandOutput, YouTubeError> {
+    fn run(&self, args: &[String], timeout: Duration) -> Result<CommandOutput, YouTubeError> {
         let mut args_with_cookies = self.cookie_args();
         args_with_cookies.extend_from_slice(args);
-        let output = self.runner.run(&self.binary, &args_with_cookies)?;
+        let output = self.runner.run(&self.binary, &args_with_cookies, timeout)?;
         if output.success {
             Ok(output)
         } else {
@@ -189,50 +222,57 @@ fn classify_failure(stderr: &str) -> YouTubeError {
 impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
     fn search(&self, query: &str, limit: usize) -> Result<Vec<Track>, YouTubeError> {
         let limit = limit.clamp(1, 50);
-        let output = self.run(&[
-            "--flat-playlist".into(),
-            "--dump-single-json".into(),
-            "--no-warnings".into(),
-            "--no-progress".into(),
-            "--socket-timeout".into(),
-            "15".into(),
-            "--playlist-end".into(),
-            limit.to_string(),
-            format!("ytsearch{limit}:{query}"),
-        ])?;
+        let output = self.run(
+            &[
+                "--flat-playlist".into(),
+                "--dump-single-json".into(),
+                "--no-warnings".into(),
+                "--no-progress".into(),
+                "--socket-timeout".into(),
+                "15".into(),
+                "--playlist-end".into(),
+                limit.to_string(),
+                format!("ytsearch{limit}:{query}"),
+            ],
+            SEARCH_TIMEOUT,
+        )?;
         parse_search_json(&output.stdout)
     }
 
     fn resolve_stream(&self, video_id: &VideoId) -> Result<StreamUrl, YouTubeError> {
-        let output = self.run(&[
-            "-g".into(),
-            "-f".into(),
-            "bestaudio[ext=m4a]/bestaudio".into(),
-            "--no-playlist".into(),
-            "--no-warnings".into(),
-            "--no-progress".into(),
-            "--socket-timeout".into(),
-            "15".into(),
-            watch_url(video_id),
-        ])?;
+        let output = self.run(
+            &[
+                "-g".into(),
+                "-f".into(),
+                "bestaudio[ext=m4a]/bestaudio".into(),
+                "--no-playlist".into(),
+                "--no-warnings".into(),
+                "--no-progress".into(),
+                "--socket-timeout".into(),
+                "15".into(),
+                watch_url(video_id),
+            ],
+            RESOLVE_TIMEOUT,
+        )?;
         let url = output
             .stdout
             .lines()
             .map(str::trim)
             .find(|line| line.starts_with("http"))
             .ok_or_else(|| YouTubeError::InvalidOutput("nenhuma URL de áudio".into()))?;
-        let mime = mime_from_url(url);
-        if mime
-            .as_deref()
-            .is_some_and(|mime| mime.starts_with("audio/webm"))
-        {
+        let Some(mime) = mime_from_url(url) else {
+            return Err(YouTubeError::UnsupportedFormat(
+                "URL sem mime; não é possível garantir um formato decodificável".into(),
+            ));
+        };
+        if mime.starts_with("audio/webm") {
             return Err(YouTubeError::UnsupportedFormat(format!(
-                "Opus/WebM ({mime:?})"
+                "Opus/WebM ({mime})"
             )));
         }
         Ok(StreamUrl {
             url: url.to_owned(),
-            mime,
+            mime: Some(mime),
         })
     }
 
@@ -245,20 +285,29 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
             return ensure_supported(cached);
         }
         let template = cache_dir.join("%(id)s.%(ext)s");
-        let output = self.run(&[
-            "-f".into(),
-            "bestaudio[ext=m4a]/bestaudio".into(),
-            "--no-playlist".into(),
-            "--no-warnings".into(),
-            "--no-progress".into(),
-            "--socket-timeout".into(),
-            "15".into(),
-            "-o".into(),
-            template.to_string_lossy().into_owned(),
-            "--print".into(),
-            "after_move:filepath".into(),
-            watch_url(video_id),
-        ])?;
+        let output = match self.run(
+            &[
+                "-f".into(),
+                "bestaudio[ext=m4a]/bestaudio".into(),
+                "--no-playlist".into(),
+                "--no-warnings".into(),
+                "--no-progress".into(),
+                "--socket-timeout".into(),
+                "15".into(),
+                "-o".into(),
+                template.to_string_lossy().into_owned(),
+                "--print".into(),
+                "after_move:filepath".into(),
+                watch_url(video_id),
+            ],
+            DOWNLOAD_TIMEOUT,
+        ) {
+            Ok(output) => output,
+            Err(err) => {
+                cleanup_partial(cache_dir, video_id);
+                return Err(err);
+            }
+        };
         let path = output
             .stdout
             .lines()
@@ -292,6 +341,21 @@ fn ensure_supported(path: PathBuf) -> Result<PathBuf, YouTubeError> {
         )));
     }
     Ok(path)
+}
+
+/// Removes incomplete downloads left by a killed `yt-dlp`.
+fn cleanup_partial(cache_dir: &Path, video_id: &VideoId) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_partial = path.extension().and_then(|ext| ext.to_str()) == Some("part");
+        let matches_id = path.file_stem().and_then(|stem| stem.to_str()) == Some(video_id.as_str());
+        if is_partial && matches_id {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// Returns an already downloaded file for `video_id`, whatever its extension.
@@ -473,7 +537,12 @@ mod tests {
     }
 
     impl CommandRunner for std::sync::Arc<FakeRunner> {
-        fn run(&self, _program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError> {
+        fn run(
+            &self,
+            _program: &Path,
+            args: &[String],
+            _timeout: Duration,
+        ) -> Result<CommandOutput, YouTubeError> {
             self.calls.lock().unwrap().push(args.to_vec());
             Ok(self.output.clone())
         }
@@ -613,6 +682,21 @@ mod tests {
             success: true,
             stdout: "https://rr2.googlevideo.com/videoplayback?itag=251&mime=audio%2Fwebm&x=1\n"
                 .into(),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        assert!(matches!(
+            gw.resolve_stream(&id),
+            Err(YouTubeError::UnsupportedFormat(_))
+        ));
+    }
+
+    #[test]
+    fn resolve_rejects_urls_without_mime() {
+        let output = CommandOutput {
+            success: true,
+            stdout: "https://rr2.googlevideo.com/videoplayback?itag=140\n".into(),
             stderr: String::new(),
         };
         let gw = gateway(output);
