@@ -144,6 +144,11 @@ impl RustSoundApp {
     }
 
     fn play(&mut self, track: Track) {
+        // One preparation at a time: a second click must not enqueue the same
+        // (or an older) track behind the one already in flight.
+        if self.preparing {
+            return;
+        }
         self.status = format!("Preparando “{}”…", track.title);
         self.preparing = true;
         self.send(Command::PreparePlayback { track });
@@ -346,6 +351,7 @@ impl RustSoundApp {
             if ui.button("⏹ Parar").clicked() {
                 self.audio.stop();
                 self.playing = false;
+                self.preparing = false;
                 self.now_playing = None;
             }
             if ui
@@ -471,18 +477,24 @@ impl eframe::App for RustSoundApp {
         if self.queue.is_empty() && self.now_playing.is_none() {
             return;
         }
-        let queue = self
-            .queue
-            .items()
-            .iter()
-            .map(|track| track.video_id.clone())
-            .collect();
-        // What was actually playing wins over the queue cursor.
         let current = self
             .now_playing
             .as_ref()
             .or_else(|| self.queue.current())
             .map(|track| track.video_id.clone());
+        let mut queue: Vec<_> = self
+            .queue
+            .items()
+            .iter()
+            .map(|track| track.video_id.clone())
+            .collect();
+        // What was actually playing wins over the queue cursor, and must be
+        // part of the saved queue or the next session cannot select it.
+        if let Some(current) = &current
+            && !queue.contains(current)
+        {
+            queue.push(current.clone());
+        }
         if self
             .command_tx
             .send(Command::SaveSession {
