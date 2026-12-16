@@ -79,6 +79,39 @@ impl RustSoundApp {
         }
     }
 
+    /// Number of commands sent to the controller that have no answer yet.
+    ///
+    /// Exposed so UI tests can observe the busy state without reaching into
+    /// private fields.
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.pending
+    }
+
+    /// Last user-facing status message.
+    #[must_use]
+    pub fn status(&self) -> &str {
+        &self.status
+    }
+
+    /// Tracks currently shown in the result list.
+    #[must_use]
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
+    /// Track currently loaded in the transport, if any.
+    #[must_use]
+    pub fn now_playing(&self) -> Option<&Track> {
+        self.now_playing.as_ref()
+    }
+
+    /// Whether the transport considers playback active.
+    #[must_use]
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
+
     fn send(&mut self, command: Command) {
         if self.command_tx.send(command).is_ok() {
             self.pending += 1;
@@ -185,13 +218,13 @@ impl RustSoundApp {
                 ui.label("Nada tocando");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(egui::Slider::new(&mut self.volume, 0.0..=1.0).show_value(false))
-                    .changed()
-                {
+                let slider =
+                    ui.add(egui::Slider::new(&mut self.volume, 0.0..=1.0).show_value(false));
+                if slider.changed() {
                     self.audio.set_volume(self.volume);
                 }
-                ui.label("Volume");
+                let label = ui.label("Volume");
+                slider.labelled_by(label.id);
             });
         });
         ui.add_space(6.0);

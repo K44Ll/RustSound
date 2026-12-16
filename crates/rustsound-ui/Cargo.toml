@@ -10,5 +10,8 @@ rustsound-core.workspace = true
 eframe.workspace = true
 egui.workspace = true
 
+[dev-dependencies]
+egui_kittest = { version = "0.38", features = ["eframe"] }
+
 [lints]
 workspace = true
