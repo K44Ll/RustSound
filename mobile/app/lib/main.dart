@@ -131,15 +131,25 @@ class _HomeScreenState extends State<HomeScreen> {
       _searching = true;
       _status = 'Pesquisando…';
     });
-    final tracks = await widget.backend.search(query);
-    if (!mounted) return;
-    setState(() {
-      _searching = false;
-      _results = tracks;
-      _status = tracks.isEmpty
-          ? 'Nenhum resultado para “$query”.'
-          : '${tracks.length} resultado(s) para “$query”.';
-    });
+    try {
+      final tracks = await widget.backend.search(query);
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _results = tracks;
+        _status = tracks.isEmpty
+            ? 'Nenhum resultado para “$query”.'
+            : '${tracks.length} resultado(s) para “$query”.';
+      });
+    } catch (error) {
+      // A failed search must always end the busy state and be visible.
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _results = const [];
+        _status = 'Falha na busca: $error';
+      });
+    }
   }
 
   @override
