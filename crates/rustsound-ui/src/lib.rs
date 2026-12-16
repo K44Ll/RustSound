@@ -491,12 +491,17 @@ impl RustSoundApp {
                     .push_id((track.video_id.as_str(), index), |ui| {
                         ui.horizontal(|ui| {
                             ui.set_height(row_height);
-                            ui.add(
-                                egui::Button::new(label)
-                                    .frame(selected_index == Some(index))
-                                    .truncate()
-                                    .selected(selected_index == Some(index)),
-                            )
+                            let row_rect = ui.max_rect();
+                            if selected_index == Some(index) {
+                                ui.painter().rect_filled(
+                                    row_rect,
+                                    0.0,
+                                    ui.visuals().selection.bg_fill,
+                                );
+                            }
+                            ui.add(egui::Label::new(label).truncate());
+                            // The whole row is the target, not just the text.
+                            ui.interact(row_rect, ui.scope_id().with("row"), egui::Sense::click())
                         })
                         .inner
                     })
