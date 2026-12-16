@@ -43,6 +43,34 @@ fn playback_ready_plays_the_file_and_shows_now_playing() {
 }
 
 #[test]
+fn failed_event_does_not_stop_audio_that_is_playing() {
+    let mut app = test_app();
+    let song = support::track("ddddddddddd", "Tocando");
+    app.events
+        .send(Event::PlaybackReady {
+            track: song.clone(),
+            path: PathBuf::from("/tmp/opencode/fixtures/tocando.m4a"),
+        })
+        .unwrap();
+    app.harness.step();
+    assert!(app.harness.state().is_playing());
+
+    app.events
+        .send(Event::Failed {
+            context: "Busca".into(),
+            message: "sem rede".into(),
+        })
+        .unwrap();
+    app.harness.step();
+
+    assert!(
+        app.harness.state().is_playing(),
+        "a failed search must not stop audio"
+    );
+    assert_eq!(app.harness.state().now_playing(), Some(&song));
+}
+
+#[test]
 fn failed_event_shows_the_message_and_keeps_the_ui_alive() {
     let mut app = test_app();
     // Startup sends session/playlist commands; drain them so the assertion

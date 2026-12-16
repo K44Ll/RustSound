@@ -274,10 +274,13 @@ impl RustSoundApp {
                 }
                 for playlist in &self.playlists {
                     let label = format!("{} ({})", playlist.name, playlist.track_count);
-                    if ui
-                        .selectable_label(self.selected_playlist == Some(playlist.id), label)
-                        .clicked()
-                    {
+                    let response =
+                        ui.selectable_label(self.selected_playlist == Some(playlist.id), label);
+                    // egui does not scroll focused widgets into view by itself.
+                    if response.has_focus() {
+                        ui.scroll_to_rect(response.rect, None);
+                    }
+                    if response.clicked() {
                         clicked = Some(playlist.id);
                     }
                 }
@@ -373,8 +376,9 @@ impl RustSoundApp {
 
     fn track_list(&mut self, ui: &mut egui::Ui) {
         if self.tracks.is_empty() {
+            // The status line already sits above the list; do not repeat it.
             ui.centered_and_justified(|ui| {
-                ui.label(&self.status);
+                ui.label(egui::RichText::new("Busque uma música ou abra uma playlist.").weak());
             });
             return;
         }
@@ -441,6 +445,7 @@ impl eframe::App for RustSoundApp {
         egui::Panel::left("playlists")
             .resizable(true)
             .default_size(220.0)
+            .min_size(180.0)
             .show(ui, |ui| self.playlist_panel(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             if self.pending > 0 {
