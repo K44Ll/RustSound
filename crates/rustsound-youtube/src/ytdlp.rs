@@ -98,6 +98,7 @@ fn classify_failure(stderr: &str) -> YouTubeError {
     let lower = stderr.to_lowercase();
     if lower.contains("unable to download webpage")
         || lower.contains("network")
+        || lower.contains("timeout")
         || lower.contains("timed out")
         || lower.contains("connection")
     {
@@ -119,6 +120,9 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
             "--flat-playlist".into(),
             "--dump-single-json".into(),
             "--no-warnings".into(),
+            "--no-progress".into(),
+            "--socket-timeout".into(),
+            "15".into(),
             "--playlist-end".into(),
             limit.to_string(),
             format!("ytsearch{limit}:{query}"),
@@ -133,6 +137,9 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
             "bestaudio[ext=m4a]/bestaudio".into(),
             "--no-playlist".into(),
             "--no-warnings".into(),
+            "--no-progress".into(),
+            "--socket-timeout".into(),
+            "15".into(),
             watch_url(video_id),
         ])?;
         let url = output
@@ -152,12 +159,19 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
         video_id: &VideoId,
         cache_dir: &Path,
     ) -> Result<PathBuf, YouTubeError> {
+        if let Some(cached) = cached_audio(cache_dir, video_id) {
+            return Ok(cached);
+        }
         let template = cache_dir.join("%(id)s.%(ext)s");
         let output = self.run(&[
             "-f".into(),
             "bestaudio[ext=m4a]/bestaudio".into(),
             "--no-playlist".into(),
             "--no-warnings".into(),
+            "--no-progress".into(),
+            "--no-part".into(),
+            "--socket-timeout".into(),
+            "15".into(),
             "-o".into(),
             template.to_string_lossy().into_owned(),
             "--print".into(),
@@ -179,6 +193,23 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
         }
         Ok(path)
     }
+}
+
+/// Returns an already downloaded file for `video_id`, whatever its extension.
+///
+/// `yt-dlp` names cached files `%(id)s.%(ext)s`, so the id is matched against
+/// the file stem. Incomplete `.part` files are ignored.
+fn cached_audio(cache_dir: &Path, video_id: &VideoId) -> Option<PathBuf> {
+    let mut cached: Vec<PathBuf> = std::fs::read_dir(cache_dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter(|path| path.file_stem().and_then(|stem| stem.to_str()) == Some(video_id.as_str()))
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) != Some("part"))
+        .collect();
+    cached.sort();
+    cached.into_iter().next()
 }
 
 fn watch_url(video_id: &VideoId) -> String {
@@ -372,8 +403,9 @@ mod tests {
 
     #[test]
     fn download_returns_the_reported_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("dQw4w9WgXcQ.m4a");
+        let cache = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let file = out.path().join("dQw4w9WgXcQ.m4a");
         std::fs::write(&file, b"fake").unwrap();
         let output = CommandOutput {
             success: true,
@@ -382,7 +414,81 @@ mod tests {
         };
         let gw = gateway(output);
         let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
-        assert_eq!(gw.download_audio(&id, dir.path()).unwrap(), file);
+        assert_eq!(gw.download_audio(&id, cache.path()).unwrap(), file);
+    }
+
+    #[test]
+    fn download_reuses_cached_file_without_invoking_ytdlp() {
+        let dir = tempfile::tempdir().unwrap();
+        let cached = dir.path().join("dQw4w9WgXcQ.webm");
+        std::fs::write(&cached, b"cached audio").unwrap();
+        let gw = gateway(CommandOutput::default());
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+
+        assert_eq!(gw.download_audio(&id, dir.path()).unwrap(), cached);
+        assert!(gw.runner.calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn download_ignores_cache_of_another_video() {
+        let cache = tempfile::tempdir().unwrap();
+        std::fs::write(cache.path().join("aaaaaaaaaaa.m4a"), b"other").unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let file = out.path().join("dQw4w9WgXcQ.m4a");
+        std::fs::write(&file, b"fake").unwrap();
+        let output = CommandOutput {
+            success: true,
+            stdout: format!("{}\n", file.display()),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+
+        assert_eq!(gw.download_audio(&id, cache.path()).unwrap(), file);
+        assert_eq!(gw.runner.calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn download_passes_hardening_flags() {
+        let cache = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let file = out.path().join("dQw4w9WgXcQ.m4a");
+        std::fs::write(&file, b"fake").unwrap();
+        let output = CommandOutput {
+            success: true,
+            stdout: format!("{}\n", file.display()),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        gw.download_audio(&id, cache.path()).unwrap();
+
+        let calls = gw.runner.calls.lock().unwrap();
+        let args = &calls[0];
+        for flag in [
+            "--socket-timeout",
+            "--no-progress",
+            "--no-part",
+            "--no-playlist",
+        ] {
+            assert!(args.iter().any(|arg| arg == flag), "faltou {flag}");
+        }
+        assert!(args.iter().any(|arg| arg == "15"));
+    }
+
+    #[test]
+    fn timeout_is_classified_as_network() {
+        let output = CommandOutput {
+            success: false,
+            stdout: String::new(),
+            stderr: "ERROR: socket timeout while reading from YouTube".into(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        assert!(matches!(
+            gw.resolve_stream(&id),
+            Err(YouTubeError::Network(_))
+        ));
     }
 
     #[test]
