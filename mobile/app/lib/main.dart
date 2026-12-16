@@ -1,6 +1,8 @@
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'audio_handler.dart';
 import 'src/rust/api.dart' as rust_api;
 import 'src/rust/frb_generated.dart';
 
@@ -64,7 +66,15 @@ class DemoBackend implements MusicBackend {
 
 Future<void> main() async {
   await RustLib.init();
-  runApp(RustSoundApp(backend: RustBackend()));
+  final audioHandler = await AudioService.init(
+    builder: RustSoundAudioHandler.new,
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'dev.rustsound.audio',
+      androidNotificationChannelName: 'RustSound',
+      androidNotificationOngoing: true,
+    ),
+  );
+  runApp(RustSoundApp(backend: RustBackend(), audioHandler: audioHandler));
 }
 
 /// Calls the Rust core (`mobile/rustsound-mobile`) through the generated bridge.
@@ -90,9 +100,10 @@ class RustBackend implements MusicBackend {
 }
 
 class RustSoundApp extends StatelessWidget {
-  const RustSoundApp({super.key, required this.backend});
+  const RustSoundApp({super.key, required this.backend, this.audioHandler});
 
   final MusicBackend backend;
+  final RustSoundAudioHandler? audioHandler;
 
   @override
   Widget build(BuildContext context) {
@@ -110,15 +121,16 @@ class RustSoundApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1B1815)),
         useMaterial3: true,
       ),
-      home: HomeScreen(backend: backend),
+      home: HomeScreen(backend: backend, audioHandler: audioHandler),
     );
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.backend});
+  const HomeScreen({super.key, required this.backend, this.audioHandler});
 
   final MusicBackend backend;
+  final RustSoundAudioHandler? audioHandler;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -133,18 +145,21 @@ class _HomeScreenState extends State<HomeScreen> {
   String _status = 'Busque uma música para começar.';
 
   // Created on first use so widget tests never touch platform channels.
-  AudioPlayer? _player;
+  AudioPlayer? _localPlayer;
+
+  AudioPlayer get _player =>
+      widget.audioHandler?.player ?? (_localPlayer ??= AudioPlayer());
 
   @override
   void dispose() {
     _query.dispose();
-    _player?.dispose();
+    _localPlayer?.dispose();
     super.dispose();
   }
 
   Future<void> _togglePlay() async {
     if (_current == null) return;
-    final player = _player ??= AudioPlayer();
+    final player = _player;
     if (player.playing) {
       await player.pause();
       if (mounted) setState(() => _playing = false);

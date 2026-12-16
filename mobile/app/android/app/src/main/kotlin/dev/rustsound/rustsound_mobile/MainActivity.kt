@@ -1,5 +1,7 @@
 package dev.rustsound.rustsound_mobile
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 
-class MainActivity : FlutterActivity()
+// AudioServiceActivity (not FlutterActivity) is required so the background
+// audio service can share the Flutter engine.
+class MainActivity : AudioServiceActivity()

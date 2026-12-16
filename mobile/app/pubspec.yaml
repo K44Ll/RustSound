@@ -37,6 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_rust_bridge: 2.13.0
   just_audio: ^0.10.6
+  audio_service: ^0.18.19
 
 dev_dependencies:
   flutter_test:

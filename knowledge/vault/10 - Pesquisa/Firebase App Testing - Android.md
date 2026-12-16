@@ -1,6 +1,6 @@
 ---
 type: processo
-status: preparado-nao-executado
+status: removido-do-repositorio
 updated: 2026-12-16
 tags: [rustsound, mobile, android, firebase, testes]
 ---

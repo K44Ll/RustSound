@@ -12,10 +12,10 @@ Central de controle do vault. Mantenha esta página curta: ela navega, não dupl
 
 | Frente | Estado |
 |---|---|
-| Código | Walking skeleton compilando; 64 testes; clippy limpo |
-| Revisão | [[Revisão Round 1]] — 9 de 10 relatórios recebidos, achados em correção |
-| Release | `v1.0.0` Windows publicado; próximo release após a rodada 2 |
-| Mobile | [[Port Android - Planejamento]] — arquitetura decidida, build bloqueado por SDK |
+| Código | Desktop com 72 testes e clippy limpo; mobile com núcleo Rust, bindings FRB e UI Flutter |
+| Revisão | Rodadas 1–4 executadas; achados residuais em [[Revisão Round 1]] e seguintes; rodada 5 pendente |
+| Release | `v1.0.4` beta: Windows + APK Android + código mobile |
+| Mobile | [[Port Android - Estado 2026-12-16]] — APK beta com `audio_service`; validação em dispositivo pendente |
 | Decisões | GUI (egui) e fonte YouTube aprovadas; ver [[ADRs]] |
 
 ## Entradas principais
