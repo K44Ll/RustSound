@@ -43,6 +43,10 @@ pub struct ProcessRunner;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
+/// Cap on captured stdout/stderr: yt-dlp output is metadata-sized, and a
+/// hostile or runaway process must not exhaust memory.
+const MAX_CAPTURED_OUTPUT: u64 = 1024 * 1024;
+
 /// Metadata operations must fail fast; a full audio download may take longer.
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(60);
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -79,17 +83,17 @@ impl CommandRunner for ProcessRunner {
         // holding the pipe must never block us.
         let (stdout_tx, stdout_rx) = mpsc::channel();
         let (stderr_tx, stderr_rx) = mpsc::channel();
-        if let Some(mut pipe) = child.stdout.take() {
+        if let Some(pipe) = child.stdout.take() {
             std::thread::spawn(move || {
                 let mut buffer = Vec::new();
-                let _ = pipe.read_to_end(&mut buffer);
+                let _ = pipe.take(MAX_CAPTURED_OUTPUT).read_to_end(&mut buffer);
                 let _ = stdout_tx.send(buffer);
             });
         }
-        if let Some(mut pipe) = child.stderr.take() {
+        if let Some(pipe) = child.stderr.take() {
             std::thread::spawn(move || {
                 let mut buffer = Vec::new();
-                let _ = pipe.read_to_end(&mut buffer);
+                let _ = pipe.take(MAX_CAPTURED_OUTPUT).read_to_end(&mut buffer);
                 let _ = stderr_tx.send(buffer);
             });
         }
