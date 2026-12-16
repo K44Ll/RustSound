@@ -43,6 +43,9 @@ impl AudioControl for UnavailableAudio {
 }
 
 /// Main application window state.
+// Flags describe independent, transient UI conditions; a state machine
+// would add ceremony without removing an invalid state.
+#[allow(clippy::struct_excessive_bools)]
 pub struct RustSoundApp {
     query: String,
     tracks: Vec<Track>,
@@ -57,6 +60,9 @@ pub struct RustSoundApp {
     preparing: bool,
     style_applied: bool,
     selected_track: Option<usize>,
+    scroll_target: Option<usize>,
+    text_focus: bool,
+    enter_consumed: bool,
     new_playlist_name: String,
     command_tx: Sender<Command>,
     event_rx: Receiver<Event>,
@@ -84,6 +90,9 @@ impl RustSoundApp {
             preparing: false,
             style_applied: false,
             selected_track: None,
+            scroll_target: None,
+            text_focus: false,
+            enter_consumed: false,
             new_playlist_name: String::new(),
             command_tx,
             event_rx,
@@ -164,6 +173,8 @@ impl RustSoundApp {
                     self.status = format!("{} resultado(s) para “{query}”.", tracks.len());
                     self.queue.set_items(tracks.clone());
                     self.tracks = tracks;
+                    self.selected_track = None;
+                    self.scroll_target = None;
                 }
                 Event::PlaybackReady { track, path } => match self.audio.play_file(&path) {
                     Ok(()) => {
@@ -193,6 +204,8 @@ impl RustSoundApp {
                     } else {
                         self.queue.set_items(tracks.clone());
                         self.tracks = tracks;
+                        self.selected_track = None;
+                        self.scroll_target = None;
                         if let Some(first) = self.queue.current().cloned() {
                             self.play(first);
                         }
@@ -213,6 +226,8 @@ impl RustSoundApp {
                         self.status = format!("Sessão restaurada: {} faixa(s).", tracks.len());
                         self.now_playing = self.queue.current().cloned();
                         self.tracks = tracks;
+                        self.selected_track = current_index;
+                        self.scroll_target = current_index;
                     }
                 }
                 Event::SessionSaved => {}
@@ -240,7 +255,10 @@ impl RustSoundApp {
                     .desired_width(field_width),
             );
             let response = response.labelled_by(label.id);
+            self.text_focus = response.has_focus();
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                // The same Enter must not also activate the track list.
+                self.enter_consumed = true;
                 self.start_search();
             }
             if ui.button("Buscar").clicked() {
@@ -255,11 +273,12 @@ impl RustSoundApp {
         ui.heading("Playlists");
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.add(
+            let name_field = ui.add(
                 egui::TextEdit::singleline(&mut self.new_playlist_name)
                     .hint_text("Nome")
                     .desired_width(100.0),
             );
+            self.text_focus |= name_field.has_focus();
             if ui.button("Nova playlist").clicked() {
                 let name = self.new_playlist_name.trim().to_owned();
                 if !name.is_empty() {
@@ -394,8 +413,9 @@ impl RustSoundApp {
         ui.label(egui::RichText::new(format!("{len} faixa(s)")).weak());
 
         // Keyboard navigation: arrows/Home/End move a selection, Enter plays.
-        // Suspended while a text field owns the keyboard.
-        if !ui.ctx().egui_wants_keyboard_input() {
+        // Suspended while a text field owns the keyboard, and Enter is ignored
+        // when the search field already consumed it in this frame.
+        if !self.text_focus {
             let (up, down, home, end, enter) = ui.input(|input| {
                 (
                     input.key_pressed(egui::Key::ArrowUp),
@@ -406,6 +426,7 @@ impl RustSoundApp {
                 )
             });
             let mut selected = self.selected_track.unwrap_or(0).min(len - 1);
+            let moved = up || down || home || end;
             if down {
                 selected = (selected + 1).min(len - 1);
             }
@@ -418,17 +439,31 @@ impl RustSoundApp {
             if end {
                 selected = len - 1;
             }
-            self.selected_track = Some(selected);
-            if enter && let Some(track) = self.tracks.get(selected).cloned() {
+            if moved {
+                self.selected_track = Some(selected);
+                // Scroll even when the target row is not rendered yet.
+                self.scroll_target = Some(selected);
+            }
+            if enter
+                && !self.enter_consumed
+                && let Some(track) = self.tracks.get(selected).cloned()
+            {
                 self.queue.select(selected);
                 self.play(track);
             }
         }
+        self.enter_consumed = false;
 
         let selected_index = self.selected_track;
         let row_height = 40.0;
         let mut clicked = None;
-        egui::ScrollArea::vertical().show_rows(ui, row_height, len, |ui, range| {
+        let mut scroll = egui::ScrollArea::vertical();
+        if let Some(target) = self.scroll_target.take() {
+            #[allow(clippy::cast_precision_loss)]
+            let offset = (target as f32 * row_height - 120.0).max(0.0);
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
+        scroll.show_rows(ui, row_height, len, |ui, range| {
             for index in range {
                 let track = &self.tracks[index];
                 let duration = track.duration_label().unwrap_or_default();
@@ -441,7 +476,7 @@ impl RustSoundApp {
                             ui.set_height(row_height);
                             ui.add(
                                 egui::Button::new(label)
-                                    .frame(false)
+                                    .frame(selected_index == Some(index))
                                     .truncate()
                                     .selected(selected_index == Some(index)),
                             )
@@ -449,9 +484,6 @@ impl RustSoundApp {
                         .inner
                     })
                     .inner;
-                if selected_index == Some(index) {
-                    response.scroll_to_me(Some(egui::Align::Center));
-                }
                 if response.clicked() {
                     clicked = Some(index);
                 }
@@ -517,9 +549,14 @@ fn apply_palette(style: &mut egui::Style, dark: bool) {
     visuals.widgets.inactive.fg_stroke.color = rgb(text2);
     visuals.widgets.hovered.fg_stroke.color = rgb(text);
     visuals.widgets.active.fg_stroke.color = rgb(text);
+    visuals.widgets.noninteractive.weak_bg_fill = rgb(panel);
+    visuals.widgets.inactive.weak_bg_fill = rgb(raised);
+    visuals.widgets.hovered.weak_bg_fill = if dark { rgb(0x2E2924) } else { rgb(0xF3E1D2) };
+    visuals.widgets.active.weak_bg_fill = rgb(selection);
     visuals.widgets.inactive.bg_fill = rgb(raised);
     visuals.widgets.hovered.bg_fill = if dark { rgb(0x2E2924) } else { rgb(0xF3E1D2) };
     visuals.widgets.active.bg_fill = rgb(selection);
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, rgb(selection));
 }
 
 impl eframe::App for RustSoundApp {
