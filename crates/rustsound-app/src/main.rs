@@ -147,10 +147,18 @@ impl Controller {
         let result = match self.innertube.search(&query, limit) {
             Ok(tracks) => Ok(tracks),
             Err(inner) => match &self.gateway {
-                Ok(gateway) => gateway.search(&query, limit).map_err(|outer| {
-                    YouTubeError::Network(format!("InnerTube: {inner}; yt-dlp: {outer}"))
-                }),
-                Err(_) => Err(inner),
+                Ok(gateway) => match gateway.search(&query, limit) {
+                    Ok(tracks) => Ok(tracks),
+                    Err(outer) => {
+                        // Keep the actionable yt-dlp variant; log the other cause.
+                        tracing::warn!(%inner, %outer, "busca falhou nas duas fontes");
+                        Err(outer)
+                    }
+                },
+                Err(discover) => {
+                    tracing::warn!(%inner, %discover, "InnerTube falhou e yt-dlp indisponível");
+                    Err(YouTubeError::ToolNotFound)
+                }
             },
         };
         match result {
