@@ -21,6 +21,8 @@ pub enum YouTubeError {
     InvalidOutput(String),
     #[error("falha ao executar o yt-dlp: {0}")]
     Process(String),
+    #[error("formato de áudio não suportado: {0}. Tente outra faixa.")]
+    UnsupportedFormat(String),
 }
 
 /// A resolved, directly playable audio URL.

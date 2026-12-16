@@ -224,6 +224,20 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
                 path.display()
             )));
         }
+        // The current decoder stack handles MP4/AAC, MP3, FLAC, Vorbis and WAV,
+        // but not Opus. Fail early with an actionable message instead of
+        // handing an undecodable file to the player.
+        let extension = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if extension == "webm" || extension == "opus" {
+            return Err(YouTubeError::UnsupportedFormat(format!(
+                "Opus/WebM ({})",
+                path.display()
+            )));
+        }
         Ok(path)
     }
 }
@@ -550,6 +564,24 @@ mod tests {
                 .windows(2)
                 .any(|pair| pair == ["--cookies", "/tmp/cookies.txt"])
         );
+    }
+
+    #[test]
+    fn opus_only_download_is_rejected_with_a_clear_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("dQw4w9WgXcQ.webm");
+        std::fs::write(&file, b"fake").unwrap();
+        let output = CommandOutput {
+            success: true,
+            stdout: format!("{}\n", file.display()),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        assert!(matches!(
+            gw.download_audio(&id, dir.path()),
+            Err(YouTubeError::UnsupportedFormat(_))
+        ));
     }
 
     #[test]
