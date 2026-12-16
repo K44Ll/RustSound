@@ -1,0 +1,175 @@
+{
+  "responseContext": {
+    "serviceTrackingParams": [
+      {
+        "service": "GFEEDBACK",
+        "params": [
+          { "key": "is_search", "value": "true" }
+        ]
+      }
+    ]
+  },
+  "contents": {
+    "twoColumnSearchResultsRenderer": {
+      "primaryContents": {
+        "sectionListRenderer": {
+          "contents": [
+            {
+              "itemSectionRenderer": {
+                "contents": [
+                  {
+                    "videoRenderer": {
+                      "videoId": "dQw4w9WgXcQ",
+                      "title": {
+                        "runs": [{ "text": "Never Gonna Give You Up" }]
+                      },
+                      "ownerText": {
+                        "runs": [
+                          {
+                            "text": "Rick Astley",
+                            "navigationEndpoint": {
+                              "commandMetadata": {
+                                "webCommandMetadata": { "url": "/@RickAstley" }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "shortBylineText": {
+                        "runs": [{ "text": "Rick Astley - Topic" }]
+                      },
+                      "lengthText": {
+                        "accessibility": {
+                          "accessibilityData": { "label": "3 minutes, 33 seconds" }
+                        },
+                        "simpleText": "3:33"
+                      },
+                      "thumbnail": {
+                        "thumbnails": [
+                          {
+                            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+                            "width": 120,
+                            "height": 90
+                          },
+                          {
+                            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                            "width": 480,
+                            "height": 360
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "dQw4w9WgXcQ",
+                      "title": {
+                        "runs": [{ "text": "Duplicate entry" }]
+                      },
+                      "lengthText": { "simpleText": "0:01" }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "9bZkp7q19f0",
+                      "title": {
+                        "runs": [{ "text": "Gangnam Style" }]
+                      },
+                      "shortBylineText": {
+                        "runs": [{ "text": "PSY" }]
+                      },
+                      "lengthText": { "simpleText": "4:12" }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "short",
+                      "title": {
+                        "runs": [{ "text": "Invalid id must be skipped" }]
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "title": {
+                        "runs": [{ "text": "Missing id must be skipped" }]
+                      }
+                    }
+                  },
+                  {
+                    "videoRenderer": {
+                      "videoId": "aaaaaaaaaaa",
+                      "title": {
+                        "runs": [{ "text": "Hostile fields" }]
+                      },
+                      "ownerText": {
+                        "runs": [{ "text": 42 }, { "text": "Fallback Artist" }]
+                      },
+                      "lengthText": { "simpleText": "not-a-duration" },
+                      "thumbnail": {
+                        "thumbnails": [
+                          { "url": "javascript:alert(1)" },
+                          { "url": "https://img.example/ok.jpg" }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemRenderer": {
+                      "flexColumns": [
+                        {
+                          "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": {
+                              "runs": [
+                                {
+                                  "text": "One More Time",
+                                  "navigationEndpoint": {
+                                    "watchEndpoint": {
+                                      "videoId": "musicVid001",
+                                      "playlistId": "RDAMVMmusicVid001"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "musicResponsiveListItemFlexColumnRenderer": {
+                            "text": {
+                              "runs": [{ "text": "Daft Punk" }]
+                            }
+                          }
+                        }
+                      ],
+                      "fixedColumns": [
+                        {
+                          "musicResponsiveListItemFixedColumnRenderer": {
+                            "text": { "simpleText": "5:20" }
+                          }
+                        }
+                      ],
+                      "thumbnail": {
+                        "musicThumbnailRenderer": {
+                          "thumbnail": {
+                            "thumbnails": [
+                              {
+                                "url": "https://lh3.googleusercontent.com/cover.jpg",
+                                "width": 544,
+                                "height": 544
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
