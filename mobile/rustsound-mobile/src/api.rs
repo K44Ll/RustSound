@@ -3,8 +3,17 @@
 //! Keep these types plain: owned strings and vectors, no generics, no
 //! lifetimes. The generated Dart bindings mirror them directly.
 
+use std::sync::OnceLock;
+
 use rustsound_core::Track;
 use rustsound_youtube::InnertubeSearch;
+
+/// One HTTP agent for the whole process: reusing it keeps connections and TLS
+/// sessions alive between FFI calls.
+fn innertube() -> &'static InnertubeSearch {
+    static CLIENT: OnceLock<InnertubeSearch> = OnceLock::new();
+    CLIENT.get_or_init(InnertubeSearch::new)
+}
 
 /// A track crossing the FFI boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,7 +43,7 @@ impl From<Track> for MobileTrack {
 /// Returns a human-readable message intended for the mobile UI.
 pub fn search(query: &str, limit: u32) -> Result<Vec<MobileTrack>, String> {
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    InnertubeSearch::new()
+    innertube()
         .search(query, limit)
         .map(|tracks| tracks.into_iter().map(MobileTrack::from).collect())
         .map_err(|err| format!("falha na busca: {err}"))
@@ -54,7 +63,7 @@ pub struct MobileStream {
 /// fails, or only ciphered URLs are available.
 pub fn resolve_stream(video_id: &str) -> Result<MobileStream, String> {
     let id = rustsound_core::VideoId::parse(video_id).map_err(|err| err.to_string())?;
-    InnertubeSearch::new()
+    innertube()
         .resolve_audio_stream(&id)
         .map(|stream| MobileStream {
             url: stream.url,
