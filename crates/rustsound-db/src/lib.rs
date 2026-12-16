@@ -136,7 +136,8 @@ impl Database {
         )?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = stmt.query_map(params![match_expr, limit], row_to_track)?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+        // One corrupted row must not hide the rest of the result set.
+        Ok(rows.filter_map(Result::ok).collect())
     }
 
     /// Records a playback in the history table.
@@ -208,7 +209,8 @@ impl Database {
              ORDER BY pi.position",
         )?;
         let rows = stmt.query_map(params![playlist_id], row_to_track)?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+        // One corrupted row must not hide the rest of the result set.
+        Ok(rows.filter_map(Result::ok).collect())
     }
 
     /// Number of tracks in the library.
@@ -256,7 +258,8 @@ impl Database {
                 track_count: usize::try_from(count).unwrap_or(0),
             })
         })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+        // One corrupted row must not hide the rest of the result set.
+        Ok(rows.filter_map(Result::ok).collect())
     }
 
     /// Replaces the stored session with `session`.

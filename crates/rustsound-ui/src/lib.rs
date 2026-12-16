@@ -501,7 +501,10 @@ impl RustSoundApp {
         });
         if let Some(index) = clicked {
             self.selected_track = Some(index);
-            if let Some(track) = self.tracks.get(index).cloned() {
+            // Only move the queue cursor if playback will actually start.
+            if !self.preparing
+                && let Some(track) = self.tracks.get(index).cloned()
+            {
                 self.queue.select(index);
                 self.play(track);
             }
