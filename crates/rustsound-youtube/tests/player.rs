@@ -7,14 +7,14 @@ fn picks_the_highest_bitrate_audio_format() {
     let json = r#"{
         "playabilityStatus": {"status": "OK"},
         "streamingData": {"adaptiveFormats": [
-            {"mimeType": "video/mp4; codecs=\"avc1\"", "bitrate": 900000, "url": "https://v"},
-            {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128000, "url": "https://a-low"},
-            {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 256000, "url": "https://a-high"},
+            {"mimeType": "video/mp4; codecs=\"avc1\"", "bitrate": 900000, "url": "https://rr1.googlevideo.com/v"},
+            {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128000, "url": "https://rr1.googlevideo.com/a-low"},
+            {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 256000, "url": "https://rr1.googlevideo.com/a-high"},
             {"mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 160000, "signatureCipher": "s=..."}
         ]}
     }"#;
     let stream = parse_player_response(json).unwrap();
-    assert_eq!(stream.url, "https://a-high");
+    assert_eq!(stream.url, "https://rr1.googlevideo.com/a-high");
     assert_eq!(stream.mime.as_deref(), Some("audio/mp4"));
 }
 
@@ -36,11 +36,11 @@ fn ciphered_only_response_is_not_silently_accepted() {
 #[test]
 fn opus_with_a_direct_url_is_not_selected() {
     let json = r#"{"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
-        {"mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 999999, "url": "https://opus"},
-        {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128000, "url": "https://aac"}
+        {"mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 999999, "url": "https://rr1.googlevideo.com/opus"},
+        {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128000, "url": "https://rr1.googlevideo.com/aac"}
     ]}}"#;
     let stream = parse_player_response(json).unwrap();
-    assert_eq!(stream.url, "https://aac");
+    assert_eq!(stream.url, "https://rr1.googlevideo.com/aac");
 }
 
 #[test]

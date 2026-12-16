@@ -136,6 +136,26 @@ impl InnertubeSearch {
     }
 }
 
+/// Accepts only http(s) URLs whose host belongs to YouTube/Google Video.
+///
+/// The URL is handed to a native player, so the scheme alone is not enough:
+/// an arbitrary host could redirect the media request elsewhere.
+fn is_trusted_media_url(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    if scheme != "https" && scheme != "http" {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    let host = host.split(':').next().unwrap_or(host).to_ascii_lowercase();
+    host == "googlevideo.com"
+        || host.ends_with(".googlevideo.com")
+        || host == "youtube.com"
+        || host.ends_with(".youtube.com")
+}
+
 /// MIME types the current decoder stack can actually play.
 ///
 /// Opus/WebM is deliberately excluded: selecting it by bitrate would hand the
@@ -197,9 +217,9 @@ pub fn parse_player_response(json: &str) -> Result<StreamUrl, YouTubeError> {
         .get("url")
         .and_then(Value::as_str)
         .ok_or_else(|| YouTubeError::InvalidOutput("formato sem url".into()))?;
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
+    if !is_trusted_media_url(url) {
         return Err(YouTubeError::InvalidOutput(
-            "URL de áudio com esquema inválido".into(),
+            "URL de áudio fora dos hosts/esquemas permitidos".into(),
         ));
     }
     let mime = best
