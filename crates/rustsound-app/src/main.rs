@@ -142,12 +142,15 @@ impl Controller {
 
     fn search(&mut self, query: String, limit: usize) {
         // InnerTube first: pure Rust, no external process. yt-dlp is the
-        // fallback when YouTube changes the web response.
+        // fallback only on error; an empty answer is a valid answer and must
+        // not cost another 60 s of process time. Both errors are preserved.
         let result = match self.innertube.search(&query, limit) {
-            Ok(tracks) if !tracks.is_empty() => Ok(tracks),
-            other => match &self.gateway {
-                Ok(gateway) => gateway.search(&query, limit).or(other),
-                Err(_) => other,
+            Ok(tracks) => Ok(tracks),
+            Err(inner) => match &self.gateway {
+                Ok(gateway) => gateway.search(&query, limit).map_err(|outer| {
+                    YouTubeError::Network(format!("InnerTube: {inner}; yt-dlp: {outer}"))
+                }),
+                Err(_) => Err(inner),
             },
         };
         match result {
