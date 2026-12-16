@@ -34,6 +34,24 @@ fn ciphered_only_response_is_not_silently_accepted() {
 }
 
 #[test]
+fn opus_with_a_direct_url_is_not_selected() {
+    let json = r#"{"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+        {"mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 999999, "url": "https://opus"},
+        {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128000, "url": "https://aac"}
+    ]}}"#;
+    let stream = parse_player_response(json).unwrap();
+    assert_eq!(stream.url, "https://aac");
+}
+
+#[test]
+fn non_http_urls_are_rejected() {
+    let json = r#"{"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+        {"mimeType": "audio/mp4", "bitrate": 128000, "url": "javascript:alert(1)"}
+    ]}}"#;
+    assert!(parse_player_response(json).is_err());
+}
+
+#[test]
 fn malformed_json_is_an_output_error() {
     assert!(parse_player_response("not json").is_err());
 }

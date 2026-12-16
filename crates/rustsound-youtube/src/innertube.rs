@@ -136,6 +136,24 @@ impl InnertubeSearch {
     }
 }
 
+/// MIME types the current decoder stack can actually play.
+///
+/// Opus/WebM is deliberately excluded: selecting it by bitrate would hand the
+/// player an undecodable stream.
+fn is_decodable_audio(mime: &str) -> bool {
+    let base = mime.split(';').next().unwrap_or_default().trim();
+    matches!(
+        base,
+        "audio/mp4"
+            | "audio/mpeg"
+            | "audio/aac"
+            | "audio/flac"
+            | "audio/ogg"
+            | "audio/wav"
+            | "audio/x-wav"
+    )
+}
+
 /// Extracts the best direct audio stream from a player response.
 ///
 /// Formats that only expose \`signatureCipher\` are skipped: deciphering is not
@@ -168,7 +186,7 @@ pub fn parse_player_response(json: &str) -> Result<StreamUrl, YouTubeError> {
             format
                 .get("mimeType")
                 .and_then(Value::as_str)
-                .is_some_and(|mime| mime.starts_with("audio/"))
+                .is_some_and(is_decodable_audio)
         })
         .filter(|format| format.get("url").and_then(Value::as_str).is_some())
         .max_by_key(|format| format.get("bitrate").and_then(Value::as_u64).unwrap_or(0))
@@ -179,6 +197,11 @@ pub fn parse_player_response(json: &str) -> Result<StreamUrl, YouTubeError> {
         .get("url")
         .and_then(Value::as_str)
         .ok_or_else(|| YouTubeError::InvalidOutput("formato sem url".into()))?;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(YouTubeError::InvalidOutput(
+            "URL de áudio com esquema inválido".into(),
+        ));
+    }
     let mime = best
         .get("mimeType")
         .and_then(Value::as_str)
