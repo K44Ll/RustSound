@@ -49,6 +49,24 @@ O controlador da aplicação é a única thread que toca o SQLite e a fonte YouT
 
 A extração é feita por um processo externo (`yt-dlp`), com argumentos passados em vetor, nunca por shell. Isso deixa a superfície de injeção pequena e permite trocar o extrator sem tocar na UI. A decisão e os riscos estão em `knowledge/vault/09 - Decisões/ADRs/ADR-0011 - Fonte de música YouTube.md`.
 
+Para baixar o binário oficial em `bin/` (não versionado):
+
+```sh
+scripts/fetch-ytdlp.sh
+```
+
+No Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fetch-ytdlp.ps1
+```
+
+Em desenvolvimento, aponte `RUSTSOUND_YTDLP` para o binário baixado. O teste ao vivo (rede + `yt-dlp`) é ignorado por padrão:
+
+```sh
+RUSTSOUND_YTDLP=bin/yt-dlp cargo test -p rustsound-youtube --test live -- --ignored --nocapture
+```
+
 > Os Termos de Serviço do YouTube restringem download fora do que a plataforma oferece. Este projeto registra o risco; revisão jurídica é recomendada antes de distribuição pública.
 
 ## Licença
