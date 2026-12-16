@@ -98,6 +98,14 @@ impl Track {
     }
 }
 
+/// Lightweight playlist row shown in the UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistSummary {
+    pub id: i64,
+    pub name: String,
+    pub track_count: usize,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

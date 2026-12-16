@@ -41,6 +41,10 @@ fn playback_ready_plays_the_file_and_shows_now_playing() {
 #[test]
 fn failed_event_shows_the_message_and_keeps_the_ui_alive() {
     let mut app = test_app();
+    // Startup sends session/playlist commands; drain them so the assertion
+    // below observes only the failure.
+    while app.commands.try_recv().is_ok() {}
+    let pending_before = app.harness.state().pending();
 
     app.events
         .send(Event::Failed {
@@ -51,7 +55,7 @@ fn failed_event_shows_the_message_and_keeps_the_ui_alive() {
     app.harness.step();
 
     assert_eq!(app.harness.state().status(), "Busca: sem rede");
-    assert_eq!(app.harness.state().pending(), 0);
+    assert_eq!(app.harness.state().pending(), pending_before - 1);
     assert!(!app.harness.state().is_playing());
     assert!(
         app.harness

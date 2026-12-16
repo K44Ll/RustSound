@@ -116,11 +116,18 @@ pub struct TestApp {
 impl TestApp {
     /// Types `query` into the search field.
     pub fn type_query(&mut self, query: &str) {
-        let role = egui::accesskit::Role::TextInput;
-        self.harness.get_by_role(role).click();
+        let field = self.harness.get_by_label("Buscar no YouTube");
+        field.click();
         self.harness.step();
-        self.harness.get_by_role(role).type_text(query);
+        self.harness
+            .get_by_label("Buscar no YouTube")
+            .type_text(query);
         self.harness.step();
+    }
+
+    /// Discards commands sent during startup (session and playlist loads).
+    pub fn drain_commands(&self) {
+        while self.commands.try_recv().is_ok() {}
     }
 
     /// Takes the next command the UI sent, panicking when there is none.

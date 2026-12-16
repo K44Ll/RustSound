@@ -34,6 +34,7 @@ fn empty_state_shows_the_initial_message() {
 #[test]
 fn search_button_sends_a_search_command_and_marks_the_ui_pending() {
     let mut app = test_app();
+    app.drain_commands();
     app.type_query("daft punk");
 
     // The search field asks for the full width, so the button is laid out just
@@ -51,13 +52,14 @@ fn search_button_sends_a_search_command_and_marks_the_ui_pending() {
             assert_eq!(query, "daft punk");
             assert_eq!(limit, 25);
         }
-        other @ Command::PreparePlayback { .. } => panic!("expected Search, got {other:?}"),
+        other => panic!("expected Search, got {other:?}"),
     }
 }
 
 #[test]
 fn enter_key_sends_a_search_command() {
     let mut app = test_app();
+    app.drain_commands();
     app.type_query("jazz");
 
     app.harness.key_press(egui::Key::Enter);
@@ -69,13 +71,15 @@ fn enter_key_sends_a_search_command() {
             assert_eq!(query, "jazz");
             assert_eq!(limit, 25);
         }
-        other @ Command::PreparePlayback { .. } => panic!("expected Search, got {other:?}"),
+        other => panic!("expected Search, got {other:?}"),
     }
 }
 
 #[test]
 fn search_results_are_listed() {
     let mut app = test_app();
+    app.drain_commands();
+    let pending_before = app.harness.state().pending();
     let tracks = vec![
         support::track("aaaaaaaaaaa", "Primeira"),
         support::track("bbbbbbbbbbb", "Segunda"),
@@ -92,8 +96,8 @@ fn search_results_are_listed() {
     assert_eq!(app.harness.state().tracks(), tracks.as_slice());
     assert_eq!(
         app.harness.state().pending(),
-        0,
-        "the answer clears pending"
+        pending_before - 1,
+        "the answer clears one pending request"
     );
     for track in &tracks {
         assert!(

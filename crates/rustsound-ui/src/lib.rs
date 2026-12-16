@@ -6,11 +6,11 @@
 
 use std::{
     sync::mpsc::{Receiver, Sender},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use eframe::egui;
-use rustsound_core::{AudioControl, Command, Event, Queue, Track};
+use rustsound_core::{AudioControl, Command, DEFAULT_VOLUME, Event, PlaylistSummary, Queue, Track};
 
 /// Placeholder used when no audio device is available (CI, headless machines).
 pub struct UnavailableAudio {
@@ -52,6 +52,9 @@ pub struct RustSoundApp {
     volume: f32,
     pending: usize,
     playing: bool,
+    playlists: Vec<PlaylistSummary>,
+    selected_playlist: Option<i64>,
+    new_playlist_name: String,
     command_tx: Sender<Command>,
     event_rx: Receiver<Event>,
     audio: Box<dyn AudioControl>,
@@ -64,19 +67,25 @@ impl RustSoundApp {
         event_rx: Receiver<Event>,
         audio: Box<dyn AudioControl>,
     ) -> Self {
-        Self {
+        let mut app = Self {
             query: String::new(),
             tracks: Vec::new(),
             queue: Queue::new(),
             now_playing: None,
             status: "Pesquise no YouTube para começar.".into(),
-            volume: 0.8,
+            volume: DEFAULT_VOLUME,
             pending: 0,
             playing: false,
+            playlists: Vec::new(),
+            selected_playlist: None,
+            new_playlist_name: String::new(),
             command_tx,
             event_rx,
             audio,
-        }
+        };
+        app.send(Command::LoadSession);
+        app.send(Command::LoadPlaylists);
+        app
     }
 
     /// Number of commands sent to the controller that have no answer yet.
@@ -154,6 +163,42 @@ impl RustSoundApp {
                         self.playing = false;
                     }
                 },
+                Event::Playlists { playlists } => {
+                    self.playlists = playlists;
+                    if let Some(selected) = self.selected_playlist
+                        && !self.playlists.iter().any(|list| list.id == selected)
+                    {
+                        self.selected_playlist = None;
+                    }
+                }
+                Event::PlaylistLoaded { name, tracks } => {
+                    if tracks.is_empty() {
+                        self.status = format!("A playlist “{name}” está vazia.");
+                    } else {
+                        self.queue.set_items(tracks.clone());
+                        self.tracks = tracks;
+                        if let Some(first) = self.queue.current().cloned() {
+                            self.play(first);
+                        }
+                    }
+                }
+                Event::SessionRestored {
+                    tracks,
+                    current_index,
+                    volume,
+                } => {
+                    self.volume = volume.clamp(0.0, 1.0);
+                    self.audio.set_volume(self.volume);
+                    self.queue.set_items(tracks.clone());
+                    if let Some(index) = current_index {
+                        self.queue.select(index);
+                    }
+                    if !tracks.is_empty() {
+                        self.status = format!("Sessão restaurada: {} faixa(s).", tracks.len());
+                        self.tracks = tracks;
+                    }
+                }
+                Event::SessionSaved => {}
                 Event::Failed { context, message } => {
                     self.status = format!("{context}: {message}");
                     self.playing = false;
@@ -168,11 +213,13 @@ impl RustSoundApp {
             ui.heading("RustSound");
             ui.add_space(16.0);
             let field_width = (ui.available_width() - 90.0).max(120.0);
+            let label = ui.label("Buscar no YouTube");
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Buscar no YouTube…")
+                    .hint_text("Artista, música…")
                     .desired_width(field_width),
             );
+            let response = response.labelled_by(label.id);
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 self.start_search();
             }
@@ -181,6 +228,77 @@ impl RustSoundApp {
             }
         });
         ui.add_space(8.0);
+    }
+
+    fn playlist_panel(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.heading("Playlists");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.new_playlist_name)
+                    .hint_text("Nome")
+                    .desired_width(100.0),
+            );
+            if ui.button("Nova playlist").clicked() {
+                let name = self.new_playlist_name.trim().to_owned();
+                if !name.is_empty() {
+                    self.send(Command::CreatePlaylist { name });
+                    self.new_playlist_name.clear();
+                }
+            }
+        });
+        ui.separator();
+
+        let list_height = (ui.available_height() - 96.0).max(80.0);
+        let mut clicked = None;
+        egui::ScrollArea::vertical()
+            .max_height(list_height)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if self.playlists.is_empty() {
+                    ui.label(egui::RichText::new("Nenhuma playlist ainda.").weak());
+                }
+                for playlist in &self.playlists {
+                    let label = format!("{} ({})", playlist.name, playlist.track_count);
+                    if ui
+                        .selectable_label(self.selected_playlist == Some(playlist.id), label)
+                        .clicked()
+                    {
+                        clicked = Some(playlist.id);
+                    }
+                }
+            });
+        if let Some(id) = clicked {
+            self.selected_playlist = Some(id);
+        }
+
+        ui.separator();
+        let has_selection = self.selected_playlist.is_some();
+        let current_track = self
+            .now_playing
+            .clone()
+            .or_else(|| self.queue.current().cloned());
+        if ui
+            .add_enabled(
+                has_selection && current_track.is_some(),
+                egui::Button::new("Adicionar atual"),
+            )
+            .clicked()
+            && let (Some(playlist_id), Some(track)) = (self.selected_playlist, current_track)
+        {
+            self.send(Command::AddToPlaylist {
+                playlist_id,
+                video_id: track.video_id,
+            });
+        }
+        if ui
+            .add_enabled(has_selection, egui::Button::new("▶ Tocar playlist"))
+            .clicked()
+            && let Some(playlist_id) = self.selected_playlist
+        {
+            self.send(Command::PlayPlaylist { playlist_id });
+        }
     }
 
     fn transport(&mut self, ui: &mut egui::Ui) {
@@ -277,6 +395,10 @@ impl eframe::App for RustSoundApp {
 
         egui::Panel::top("top_bar").show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("transport").show(ui, |ui| self.transport(ui));
+        egui::Panel::left("playlists")
+            .resizable(true)
+            .default_size(220.0)
+            .show(ui, |ui| self.playlist_panel(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             if self.pending > 0 {
                 ui.horizontal(|ui| {
@@ -289,5 +411,42 @@ impl eframe::App for RustSoundApp {
             ui.separator();
             self.track_list(ui);
         });
+    }
+
+    /// Persists the queue, current track and volume before the process exits.
+    ///
+    /// This waits for the controller's acknowledgement because the controller
+    /// thread would otherwise be killed with the process. It runs at shutdown,
+    /// never in the frame loop.
+    fn on_exit(&mut self) {
+        let queue = self
+            .queue
+            .items()
+            .iter()
+            .map(|track| track.video_id.clone())
+            .collect();
+        let current = self.queue.current().map(|track| track.video_id.clone());
+        if self
+            .command_tx
+            .send(Command::SaveSession {
+                queue,
+                current,
+                volume: self.volume,
+            })
+            .is_err()
+        {
+            return;
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match self.event_rx.recv_timeout(remaining) {
+                Ok(Event::SessionSaved) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
     }
 }

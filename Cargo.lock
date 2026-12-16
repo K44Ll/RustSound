@@ -3304,6 +3304,7 @@ dependencies = [
  "rustsound-db",
  "rustsound-ui",
  "rustsound-youtube",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]

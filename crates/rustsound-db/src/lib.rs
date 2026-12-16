@@ -7,11 +7,12 @@
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
-use rustsound_core::{Track, VideoId};
+use rustsound_core::{PlaylistSummary, Track, VideoId};
 use thiserror::Error;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
-const SCHEMA_VERSION: i64 = 1;
+const MIGRATION_0002: &str = include_str!("../migrations/0002_session.sql");
+const SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -21,6 +22,16 @@ pub enum DbError {
     UnsupportedSchema(i64, i64),
     #[error("vídeo inválido: {0}")]
     InvalidVideo(String),
+}
+
+/// Playback state persisted between runs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionState {
+    /// Video ids of the queue, in order.
+    pub queue: Vec<VideoId>,
+    /// The track the cursor pointed at, if any.
+    pub current: Option<VideoId>,
+    pub volume: f32,
 }
 
 /// A single SQLite connection with the RustSound schema.
@@ -63,9 +74,14 @@ impl Database {
         if version > SCHEMA_VERSION {
             return Err(DbError::UnsupportedSchema(version, SCHEMA_VERSION));
         }
-        if version < 1 {
+        if version < SCHEMA_VERSION {
             let tx = self.conn.transaction()?;
-            tx.execute_batch(MIGRATION_0001)?;
+            if version < 1 {
+                tx.execute_batch(MIGRATION_0001)?;
+            }
+            if version < 2 {
+                tx.execute_batch(MIGRATION_0002)?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
         }
@@ -201,6 +217,117 @@ impl Database {
             .conn
             .query_row("SELECT COUNT(*) FROM tracks", [], |row| row.get(0))?)
     }
+
+    /// A library track by video id, when it exists.
+    ///
+    /// # Errors
+    /// Fails on SQL errors.
+    pub fn track(&self, video_id: &VideoId) -> Result<Option<Track>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT video_id, title, artist, album, duration_secs, thumbnail_url
+                 FROM tracks WHERE video_id = ?1",
+                params![video_id.as_str()],
+                row_to_track,
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    /// Playlists with their track counts, ordered by name.
+    ///
+    /// # Errors
+    /// Fails on SQL errors.
+    pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT p.id, p.name, COUNT(pi.track_id)
+             FROM playlists p LEFT JOIN playlist_items pi ON pi.playlist_id = p.id
+             GROUP BY p.id, p.name
+             ORDER BY p.name",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let count: i64 = row.get(2)?;
+            Ok(PlaylistSummary {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                track_count: usize::try_from(count).unwrap_or(0),
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Replaces the stored session with `session`.
+    ///
+    /// # Errors
+    /// Fails on SQL errors.
+    pub fn save_session(&mut self, session: &SessionState) -> Result<(), DbError> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO session (id, volume, current_video_id) VALUES (1, ?1, ?2)
+             ON CONFLICT(id) DO UPDATE SET
+                volume = excluded.volume,
+                current_video_id = excluded.current_video_id,
+                updated_at = unixepoch()",
+            params![
+                f64::from(session.volume),
+                session.current.as_ref().map(VideoId::as_str)
+            ],
+        )?;
+        tx.execute("DELETE FROM session_queue", [])?;
+        {
+            let mut insert =
+                tx.prepare("INSERT INTO session_queue (position, video_id) VALUES (?1, ?2)")?;
+            for (position, video_id) in session.queue.iter().enumerate() {
+                let position = i64::try_from(position).unwrap_or(i64::MAX);
+                insert.execute(params![position, video_id.as_str()])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The stored session, if one was saved.
+    ///
+    /// # Errors
+    /// Fails on SQL errors or when stored video ids are no longer valid.
+    pub fn load_session(&self) -> Result<Option<SessionState>, DbError> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT volume, current_video_id FROM session WHERE id = 1",
+                [],
+                |row| Ok((row.get::<_, f64>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            .optional()?;
+        let Some((volume, current)) = row else {
+            return Ok(None);
+        };
+        let mut stmt = self
+            .conn
+            .prepare("SELECT video_id FROM session_queue ORDER BY position")?;
+        let stored = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut queue = Vec::new();
+        for video_id in stored {
+            queue.push(parse_video_id(&video_id?)?);
+        }
+        Ok(Some(SessionState {
+            queue,
+            current: current
+                .map(|video_id| parse_video_id(&video_id))
+                .transpose()?,
+            volume: volume_to_f32(volume),
+        }))
+    }
+}
+
+fn parse_video_id(value: &str) -> Result<VideoId, DbError> {
+    VideoId::parse(value).map_err(|_| DbError::InvalidVideo(value.to_owned()))
+}
+
+// SQLite stores REAL as f64; the UI volume is a small f32.
+#[allow(clippy::cast_possible_truncation)]
+fn volume_to_f32(value: f64) -> f32 {
+    value.clamp(0.0, 1.5) as f32
 }
 
 fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
@@ -322,5 +449,91 @@ mod tests {
         assert!(db.record_play(&id).is_err());
         db.upsert_track(&track("aaaaaaaaaaa", "A", "X")).unwrap();
         db.record_play(&id).unwrap();
+    }
+
+    fn session(ids: &[&str], current: Option<&str>, volume: f32) -> SessionState {
+        SessionState {
+            queue: ids.iter().map(|id| VideoId::parse(*id).unwrap()).collect(),
+            current: current.map(|id| VideoId::parse(id).unwrap()),
+            volume,
+        }
+    }
+
+    #[test]
+    fn session_roundtrips() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.load_session().unwrap(), None);
+
+        let saved = session(
+            &["aaaaaaaaaaa", "bbbbbbbbbbb", "aaaaaaaaaaa"],
+            Some("bbbbbbbbbbb"),
+            0.35,
+        );
+        db.save_session(&saved).unwrap();
+        assert_eq!(db.load_session().unwrap(), Some(saved));
+    }
+
+    #[test]
+    fn session_is_replaced_not_appended() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.save_session(&session(&["aaaaaaaaaaa", "bbbbbbbbbbb"], None, 0.5))
+            .unwrap();
+        let newer = session(&["ccccccccccc"], Some("ccccccccccc"), 0.9);
+        db.save_session(&newer).unwrap();
+        assert_eq!(db.load_session().unwrap(), Some(newer));
+    }
+
+    #[test]
+    fn empty_session_roundtrips() {
+        let mut db = Database::open_in_memory().unwrap();
+        let empty = session(&[], None, 0.8);
+        db.save_session(&empty).unwrap();
+        assert_eq!(db.load_session().unwrap(), Some(empty));
+    }
+
+    #[test]
+    fn upgrades_a_schema_v1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(MIGRATION_0001).unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+        }
+        let mut db = Database::open(&path).unwrap();
+        let saved = session(&["aaaaaaaaaaa"], Some("aaaaaaaaaaa"), 0.5);
+        db.save_session(&saved).unwrap();
+        assert_eq!(db.load_session().unwrap(), Some(saved));
+    }
+
+    #[test]
+    fn playlists_report_track_counts() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_track(&track("aaaaaaaaaaa", "A", "X")).unwrap();
+        db.upsert_track(&track("bbbbbbbbbbb", "B", "X")).unwrap();
+        let empty = db.create_playlist("Vazia").unwrap();
+        let full = db.create_playlist("Cheia").unwrap();
+        db.add_to_playlist(full, &VideoId::parse("aaaaaaaaaaa").unwrap())
+            .unwrap();
+        db.add_to_playlist(full, &VideoId::parse("bbbbbbbbbbb").unwrap())
+            .unwrap();
+        let playlists = db.playlists().unwrap();
+        assert_eq!(playlists.len(), 2);
+        assert_eq!(playlists[0].name, "Cheia");
+        assert_eq!(playlists[0].track_count, 2);
+        assert_eq!(playlists[1].id, empty);
+        assert_eq!(playlists[1].track_count, 0);
+        assert_eq!(
+            db.track(&VideoId::parse("aaaaaaaaaaa").unwrap())
+                .unwrap()
+                .unwrap()
+                .title,
+            "A"
+        );
+        assert!(
+            db.track(&VideoId::parse("ccccccccccc").unwrap())
+                .unwrap()
+                .is_none()
+        );
     }
 }

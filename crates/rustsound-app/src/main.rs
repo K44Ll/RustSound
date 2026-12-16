@@ -3,12 +3,18 @@
 //! Wires the YouTube source, the database and the audio adapter to the egui
 //! front-end through typed channels. No service detail leaks into the UI.
 
-use std::{sync::mpsc, thread};
+mod cache;
+
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+};
 
 use directories::ProjectDirs;
 use rustsound_audio::RodioAudio;
-use rustsound_core::{AudioControl, Command, Event};
-use rustsound_db::Database;
+use rustsound_core::{AudioControl, Command, DEFAULT_VOLUME, Event, Track, VideoId};
+use rustsound_db::{Database, SessionState};
 use rustsound_ui::{RustSoundApp, UnavailableAudio};
 use rustsound_youtube::{YouTubeError, YouTubeGateway, YtDlpGateway};
 use tracing_subscriber::EnvFilter;
@@ -35,7 +41,7 @@ fn main() -> eframe::Result {
     let db_path = data_dir.join("library.db");
     thread::Builder::new()
         .name("controller".into())
-        .spawn(move || controller(&command_rx, &event_tx, &db_path, &cache_dir))
+        .spawn(move || Controller::new(&db_path, event_tx, cache_dir).run(&command_rx))
         .expect("spawn controller");
 
     let audio: Box<dyn AudioControl> = match RodioAudio::new() {
@@ -63,71 +69,223 @@ fn main() -> eframe::Result {
 
 /// Owns the YouTube gateway and the database connection for the whole session.
 ///
-/// This is the only thread that touches SQLite, matching ADR-0004.
-fn controller(
-    command_rx: &mpsc::Receiver<Command>,
-    event_tx: &mpsc::Sender<Event>,
-    db_path: &std::path::Path,
-    cache_dir: &std::path::Path,
-) {
-    let gateway = YtDlpGateway::discover();
-    if let Err(err) = &gateway {
-        tracing::warn!(%err, "fonte do YouTube indisponível");
-    }
-    let mut db = match Database::open(db_path) {
-        Ok(db) => Some(db),
-        Err(err) => {
-            tracing::error!(%err, "banco indisponível");
-            None
-        }
-    };
+/// This is the only place that touches SQLite, matching ADR-0004. Every
+/// command answers with exactly one event so the UI can track pending work.
+struct Controller {
+    gateway: Result<YtDlpGateway, YouTubeError>,
+    db: Option<Database>,
+    events: mpsc::Sender<Event>,
+    cache_dir: PathBuf,
+}
 
-    while let Ok(command) = command_rx.recv() {
-        match command {
-            Command::Search { query, limit } => {
-                let result = match &gateway {
-                    Ok(gateway) => gateway.search(&query, limit),
-                    Err(_) => Err(YouTubeError::ToolNotFound),
-                };
-                match result {
-                    Ok(tracks) => {
-                        if let Some(db) = &mut db {
-                            for track in &tracks {
-                                if let Err(err) = db.upsert_track(track) {
-                                    tracing::warn!(%err, "falha ao salvar faixa");
-                                }
-                            }
-                        }
-                        let _ = event_tx.send(Event::SearchResults { query, tracks });
-                    }
-                    Err(err) => {
-                        let _ = event_tx.send(Event::Failed {
-                            context: "Pesquisa".into(),
-                            message: err.to_string(),
-                        });
-                    }
-                }
+impl Controller {
+    fn new(db_path: &Path, events: mpsc::Sender<Event>, cache_dir: PathBuf) -> Self {
+        let gateway = YtDlpGateway::discover();
+        if let Err(err) = &gateway {
+            tracing::warn!(%err, "fonte do YouTube indisponível");
+        }
+        let db = match Database::open(db_path) {
+            Ok(db) => Some(db),
+            Err(err) => {
+                tracing::error!(%err, "banco indisponível");
+                None
             }
-            Command::PreparePlayback { track } => {
-                let result = match &gateway {
-                    Ok(gateway) => gateway.download_audio(&track.video_id, cache_dir),
-                    Err(_) => Err(YouTubeError::ToolNotFound),
-                };
-                match result {
-                    Ok(path) => {
-                        if let Some(db) = &mut db {
-                            let _ = db.record_play(&track.video_id);
-                        }
-                        let _ = event_tx.send(Event::PlaybackReady { track, path });
-                    }
-                    Err(err) => {
-                        let _ = event_tx.send(Event::Failed {
-                            context: format!("Reproduzir “{}”", track.title),
-                            message: err.to_string(),
-                        });
-                    }
-                }
-            }
+        };
+        Self {
+            gateway,
+            db,
+            events,
+            cache_dir,
         }
     }
+
+    fn run(mut self, commands: &mpsc::Receiver<Command>) {
+        while let Ok(command) = commands.recv() {
+            self.handle(command);
+        }
+    }
+
+    fn handle(&mut self, command: Command) {
+        match command {
+            Command::Search { query, limit } => self.search(query, limit),
+            Command::PreparePlayback { track } => self.prepare_playback(track),
+            Command::LoadSession => self.load_session(),
+            Command::SaveSession {
+                queue,
+                current,
+                volume,
+            } => self.save_session(queue, current, volume),
+            Command::LoadPlaylists => self.send_playlists(),
+            Command::CreatePlaylist { name } => self.create_playlist(&name),
+            Command::AddToPlaylist {
+                playlist_id,
+                video_id,
+            } => self.add_to_playlist(playlist_id, &video_id),
+            Command::PlayPlaylist { playlist_id } => self.play_playlist(playlist_id),
+        }
+    }
+
+    fn search(&mut self, query: String, limit: usize) {
+        let result = match &self.gateway {
+            Ok(gateway) => gateway.search(&query, limit),
+            Err(_) => Err(YouTubeError::ToolNotFound),
+        };
+        match result {
+            Ok(tracks) => {
+                if let Some(db) = &mut self.db {
+                    for track in &tracks {
+                        if let Err(err) = db.upsert_track(track) {
+                            tracing::warn!(%err, "falha ao salvar faixa");
+                        }
+                    }
+                }
+                self.send(Event::SearchResults { query, tracks });
+            }
+            Err(err) => self.fail("Pesquisa", &err.to_string()),
+        }
+    }
+
+    fn prepare_playback(&mut self, track: Track) {
+        if let Err(err) = cache::evict_cache(&self.cache_dir, cache::CACHE_LIMIT_BYTES) {
+            tracing::warn!(%err, "falha ao aplicar o limite do cache");
+        }
+        let result = match &self.gateway {
+            Ok(gateway) => gateway.download_audio(&track.video_id, &self.cache_dir),
+            Err(_) => Err(YouTubeError::ToolNotFound),
+        };
+        match result {
+            Ok(path) => {
+                if let Some(db) = &mut self.db {
+                    let _ = db.record_play(&track.video_id);
+                }
+                self.send(Event::PlaybackReady { track, path });
+            }
+            Err(err) => self.fail(&format!("Reproduzir “{}”", track.title), &err.to_string()),
+        }
+    }
+
+    fn load_session(&self) {
+        match self.db.as_ref().map(Database::load_session) {
+            Some(Ok(session)) => {
+                let (tracks, current_index, volume) =
+                    restore_queue(self.db.as_ref(), session.as_ref());
+                self.send(Event::SessionRestored {
+                    tracks,
+                    current_index,
+                    volume,
+                });
+            }
+            Some(Err(err)) => self.fail("Restaurar sessão", &err.to_string()),
+            None => self.send(Event::SessionRestored {
+                tracks: Vec::new(),
+                current_index: None,
+                volume: DEFAULT_VOLUME,
+            }),
+        }
+    }
+
+    fn save_session(&mut self, queue: Vec<VideoId>, current: Option<VideoId>, volume: f32) {
+        let result = match &mut self.db {
+            Some(db) => db.save_session(&SessionState {
+                queue,
+                current,
+                volume,
+            }),
+            None => Ok(()),
+        };
+        match result {
+            Ok(()) => self.send(Event::SessionSaved),
+            Err(err) => self.fail("Salvar sessão", &err.to_string()),
+        }
+    }
+
+    fn send_playlists(&self) {
+        let playlists = match &self.db {
+            Some(db) => db.playlists(),
+            None => Ok(Vec::new()),
+        };
+        match playlists {
+            Ok(playlists) => self.send(Event::Playlists { playlists }),
+            Err(err) => self.fail("Listar playlists", &err.to_string()),
+        }
+    }
+
+    fn create_playlist(&mut self, name: &str) {
+        let result = match &mut self.db {
+            Some(db) => db.create_playlist(name).map(|_| ()),
+            None => Ok(()),
+        };
+        match result {
+            Ok(()) => self.send_playlists(),
+            Err(err) => self.fail("Criar playlist", &err.to_string()),
+        }
+    }
+
+    fn add_to_playlist(&mut self, playlist_id: i64, video_id: &VideoId) {
+        let result = match &mut self.db {
+            Some(db) => db.add_to_playlist(playlist_id, video_id),
+            None => Ok(()),
+        };
+        match result {
+            Ok(()) => self.send_playlists(),
+            Err(err) => self.fail("Adicionar à playlist", &err.to_string()),
+        }
+    }
+
+    fn play_playlist(&self, playlist_id: i64) {
+        let loaded = match &self.db {
+            Some(db) => db.playlist_tracks(playlist_id).map(|tracks| {
+                let name = db
+                    .playlists()
+                    .ok()
+                    .and_then(|all| {
+                        all.into_iter()
+                            .find(|playlist| playlist.id == playlist_id)
+                            .map(|playlist| playlist.name)
+                    })
+                    .unwrap_or_else(|| "Playlist".into());
+                (name, tracks)
+            }),
+            None => Ok((String::from("Playlist"), Vec::new())),
+        };
+        match loaded {
+            Ok((name, tracks)) => self.send(Event::PlaylistLoaded { name, tracks }),
+            Err(err) => self.fail("Tocar playlist", &err.to_string()),
+        }
+    }
+
+    fn send(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+
+    fn fail(&self, context: &str, message: &str) {
+        self.send(Event::Failed {
+            context: context.to_owned(),
+            message: message.to_owned(),
+        });
+    }
+}
+
+/// Rebuilds the saved queue from the library, dropping tracks that no longer
+/// exist. Returns the tracks, the cursor index and the volume.
+fn restore_queue(
+    db: Option<&Database>,
+    session: Option<&SessionState>,
+) -> (Vec<Track>, Option<usize>, f32) {
+    let Some(session) = session else {
+        return (Vec::new(), None, DEFAULT_VOLUME);
+    };
+    let mut tracks = Vec::with_capacity(session.queue.len());
+    for video_id in &session.queue {
+        match db.map(|db| db.track(video_id)) {
+            Some(Ok(Some(track))) => tracks.push(track),
+            Some(Ok(None)) | None => {}
+            Some(Err(err)) => tracing::warn!(%err, "falha ao restaurar faixa"),
+        }
+    }
+    let current_index = session
+        .current
+        .as_ref()
+        .and_then(|current| tracks.iter().position(|track| &track.video_id == current));
+    (tracks, current_index, session.volume)
 }

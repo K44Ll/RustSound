@@ -13,5 +13,8 @@ pub mod queue;
 pub use command::{Command, Event};
 pub use control::AudioControl;
 pub use error::CoreError;
-pub use model::{Track, VideoId};
+pub use model::{PlaylistSummary, Track, VideoId};
 pub use queue::{Queue, Repeat};
+
+/// Initial playback volume, and the fallback when no session was saved.
+pub const DEFAULT_VOLUME: f32 = 0.8;
