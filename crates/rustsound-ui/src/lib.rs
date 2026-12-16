@@ -200,8 +200,9 @@ impl RustSoundApp {
                 }
                 Event::SessionSaved => {}
                 Event::Failed { context, message } => {
+                    // A failed search/playlist must not stop audio that is
+                    // already playing.
                     self.status = format!("{context}: {message}");
-                    self.playing = false;
                 }
             }
         }
@@ -419,6 +420,10 @@ impl eframe::App for RustSoundApp {
     /// thread would otherwise be killed with the process. It runs at shutdown,
     /// never in the frame loop.
     fn on_exit(&mut self) {
+        // An empty queue must never overwrite the previous session.
+        if self.queue.is_empty() && self.now_playing.is_none() {
+            return;
+        }
         let queue = self
             .queue
             .items()

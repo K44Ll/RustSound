@@ -68,14 +68,16 @@ impl Database {
     }
 
     fn migrate(&mut self) -> Result<(), DbError> {
-        let version: i64 = self
+        // IMMEDIATE takes the write lock before the version is read, so two
+        // processes starting at once cannot both decide to run migration 1.
+        let tx = self
             .conn
-            .pragma_query_value(None, "user_version", |row| row.get(0))?;
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version > SCHEMA_VERSION {
             return Err(DbError::UnsupportedSchema(version, SCHEMA_VERSION));
         }
         if version < SCHEMA_VERSION {
-            let tx = self.conn.transaction()?;
             if version < 1 {
                 tx.execute_batch(MIGRATION_0001)?;
             }
@@ -83,8 +85,8 @@ impl Database {
                 tx.execute_batch(MIGRATION_0002)?;
             }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            tx.commit()?;
         }
+        tx.commit()?;
         Ok(())
     }
 

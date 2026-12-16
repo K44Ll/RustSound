@@ -31,8 +31,12 @@ fn main() -> eframe::Result {
     });
     let data_dir = dirs.data_local_dir().to_path_buf();
     let cache_dir = dirs.cache_dir().join("audio");
-    if let Err(err) = std::fs::create_dir_all(&cache_dir) {
-        tracing::warn!(?err, "não foi possível criar o cache de áudio");
+    // Both directories must exist before SQLite or yt-dlp touch them; a fresh
+    // install has neither.
+    for dir in [&data_dir, &cache_dir] {
+        if let Err(err) = std::fs::create_dir_all(dir) {
+            tracing::warn!(?err, path = %dir.display(), "não foi possível criar diretório");
+        }
     }
 
     let (command_tx, command_rx) = mpsc::channel();

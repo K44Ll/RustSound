@@ -1,7 +1,9 @@
 use std::{
     env,
+    io::Read,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
 };
 
 use rustsound_core::{Track, VideoId};
@@ -32,19 +34,57 @@ pub trait CommandRunner: Send + Sync {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ProcessRunner;
 
+/// Hard bound for one extractor invocation. A stuck yt-dlp must never wedge
+/// the controller thread (and with it, shutdown and the pending counter).
+const PROCESS_TIMEOUT: Duration = Duration::from_secs(300);
+const POLL_INTERVAL: Duration = Duration::from_millis(25);
+
 impl CommandRunner for ProcessRunner {
     fn run(&self, program: &Path, args: &[String]) -> Result<CommandOutput, YouTubeError> {
-        let output = Command::new(program)
+        let mut child = Command::new(program)
             .args(args)
-            .output()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .map_err(|err| match err.kind() {
                 std::io::ErrorKind::NotFound => YouTubeError::ToolNotFound,
                 _ => YouTubeError::Process(err.to_string()),
             })?;
+
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = child
+                .try_wait()
+                .map_err(|err| YouTubeError::Process(err.to_string()))?
+            {
+                break status;
+            }
+            if start.elapsed() >= PROCESS_TIMEOUT {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(YouTubeError::Network(format!(
+                    "yt-dlp excedeu {} s",
+                    PROCESS_TIMEOUT.as_secs()
+                )));
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        };
+
+        let mut stdout = String::new();
+        if let Some(mut pipe) = child.stdout.take() {
+            pipe.read_to_string(&mut stdout)
+                .map_err(|err| YouTubeError::Process(err.to_string()))?;
+        }
+        let mut stderr = String::new();
+        if let Some(mut pipe) = child.stderr.take() {
+            pipe.read_to_string(&mut stderr)
+                .map_err(|err| YouTubeError::Process(err.to_string()))?;
+        }
         Ok(CommandOutput {
-            success: output.status.success(),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            success: status.success(),
+            stdout,
+            stderr,
         })
     }
 }
@@ -181,9 +221,18 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
             .map(str::trim)
             .find(|line| line.starts_with("http"))
             .ok_or_else(|| YouTubeError::InvalidOutput("nenhuma URL de áudio".into()))?;
+        let mime = mime_from_url(url);
+        if mime
+            .as_deref()
+            .is_some_and(|mime| mime.starts_with("audio/webm"))
+        {
+            return Err(YouTubeError::UnsupportedFormat(format!(
+                "Opus/WebM ({mime:?})"
+            )));
+        }
         Ok(StreamUrl {
             url: url.to_owned(),
-            mime: None,
+            mime,
         })
     }
 
@@ -202,7 +251,6 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
             "--no-playlist".into(),
             "--no-warnings".into(),
             "--no-progress".into(),
-            "--no-part".into(),
             "--socket-timeout".into(),
             "15".into(),
             "-o".into(),
@@ -257,10 +305,36 @@ fn cached_audio(cache_dir: &Path, video_id: &VideoId) -> Option<PathBuf> {
         .map(|entry| entry.path())
         .filter(|path| path.is_file())
         .filter(|path| path.file_stem().and_then(|stem| stem.to_str()) == Some(video_id.as_str()))
-        .filter(|path| path.extension().and_then(|ext| ext.to_str()) != Some("part"))
+        .filter(|path| {
+            let extension = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            matches!(
+                extension.as_str(),
+                "m4a" | "mp3" | "flac" | "ogg" | "wav" | "opus" | "webm"
+            )
+        })
+        // A zero-byte file is a crashed download, never playable audio.
+        .filter(|path| path.metadata().is_ok_and(|meta| meta.len() > 0))
         .collect();
     cached.sort();
     cached.into_iter().next()
+}
+
+/// Extracts the `mime=` query parameter of a googlevideo URL, if present.
+fn mime_from_url(url: &str) -> Option<String> {
+    let (_, query) = url.split_once('?')?;
+    query.split('&').find_map(|pair| {
+        let value = pair.strip_prefix("mime=")?;
+        Some(
+            value
+                .replace("%2F", "/")
+                .replace("%2f", "/")
+                .to_ascii_lowercase(),
+        )
+    })
 }
 
 fn watch_url(video_id: &VideoId) -> String {
@@ -527,15 +601,40 @@ mod tests {
 
         let calls = gw.runner.calls.lock().unwrap();
         let args = &calls[0];
-        for flag in [
-            "--socket-timeout",
-            "--no-progress",
-            "--no-part",
-            "--no-playlist",
-        ] {
+        for flag in ["--socket-timeout", "--no-progress", "--no-playlist"] {
             assert!(args.iter().any(|arg| arg == flag), "faltou {flag}");
         }
         assert!(args.iter().any(|arg| arg == "15"));
+    }
+
+    #[test]
+    fn resolve_rejects_opus_webm_streams() {
+        let output = CommandOutput {
+            success: true,
+            stdout: "https://rr2.googlevideo.com/videoplayback?itag=251&mime=audio%2Fwebm&x=1\n"
+                .into(),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        assert!(matches!(
+            gw.resolve_stream(&id),
+            Err(YouTubeError::UnsupportedFormat(_))
+        ));
+    }
+
+    #[test]
+    fn resolve_accepts_mp4_aac_streams() {
+        let output = CommandOutput {
+            success: true,
+            stdout: "https://rr2.googlevideo.com/videoplayback?itag=140&mime=audio%2Fmp4&x=1\n"
+                .into(),
+            stderr: String::new(),
+        };
+        let gw = gateway(output);
+        let id = VideoId::parse("dQw4w9WgXcQ").unwrap();
+        let stream = gw.resolve_stream(&id).unwrap();
+        assert_eq!(stream.mime.as_deref(), Some("audio/mp4"));
     }
 
     #[test]

@@ -29,6 +29,9 @@ pub const MAX_RESULTS: usize = 50;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Maximum InnerTube response accepted, to bound memory on hostile input.
+const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
+
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -83,11 +86,14 @@ impl InnertubeSearch {
             .header("Accept", "application/json")
             .send(request_body(query))
             .map_err(map_transport_error)?;
-        let body = response
-            .into_body()
+        // A hostile or broken endpoint must not be able to exhaust memory.
+        let mut body = response.into_body();
+        let text = body
+            .with_config()
+            .limit(MAX_BODY_BYTES)
             .read_to_string()
             .map_err(|err| YouTubeError::Network(err.to_string()))?;
-        parse_search_response(&body, limit)
+        parse_search_response(&text, limit)
     }
 }
 
