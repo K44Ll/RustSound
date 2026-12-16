@@ -1,0 +1,10 @@
+# Revisor 09 - Banco (Round 4)
+
+Sem regressões: `crates/rustsound-db` inalterado desde `8d900fd`. Migração IMMEDIATE (`lib.rs:71-92`) e sessão tolerante (`lib.rs:296-324`) conferidas e corretas. Somente leitura, nenhum `cargo` executado. Abertos de rodadas anteriores não repetidos.
+
+| id | severidade | arquivo:linha | problema | evidência | correção |
+|---|---|---|---|---|---|
+| R4-DB-01 | Baixa | crates/rustsound-db/src/lib.rs:337-349 | Uma linha com `video_id` inválido derruba a consulta inteira | `row_to_track` converte o erro de `VideoId::parse` em `FromSqlConversionFailure`, e `rows.collect` propaga: um único registro corrompido faz `search` e `playlist_tracks` falharem por completo, embora a sessão já tenha sido feita tolerante (`lib.rs:313-321`) | Descartar a linha com `warn` (ou validar na escrita, com CHECK) em vez de abortar o conjunto |
+| R4-DB-02 | Info | crates/rustsound-db/src/lib.rs:155, 186, 23-24 | `InvalidVideo` é usado para "faixa ausente da biblioteca" | `record_play` e `add_to_playlist` retornam `DbError::InvalidVideo` quando o `VideoId` é válido mas não existe em `tracks`; a UI mostra "vídeo inválido: <id>" (`main.rs` `fail`), mensagem enganosa | Variante própria (`TrackNotFound`) ou mensagem distinta |
+| R4-DB-03 | Info | crates/rustsound-db/migrations/0001_init.sql:36-39; 0002_session.sql:7 | Esquema morto | A tabela `settings` nunca é lida nem escrita (`grep settings crates/` só acha a migração) e `session.updated_at` é atualizado em `save_session` (`lib.rs:273`) mas `load_session` nunca o lê (`lib.rs:300`) | Remover as colunas/tabela ou documentar o uso planejado |
+| R4-DB-04 | Info | crates/rustsound-db/src/lib.rs:74-77 | `BEGIN IMMEDIATE` em toda abertura, mesmo sem migração | Com `user_version` já atual, a transação de escrita é aberta e fechada só para ler a versão; com outra instância escrevendo, a abertura espera até `busy_timeout` (5 s) sem haver nada a migrar | Ler `user_version` antes (leitura não bloqueia em WAL) e só abrir IMMEDIATE quando houver migração, relendo a versão dentro da transação |

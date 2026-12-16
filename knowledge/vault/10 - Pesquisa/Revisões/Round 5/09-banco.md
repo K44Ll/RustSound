@@ -1,0 +1,5 @@
+# Revisor 09 - Banco (Round 5) - main 9ee4152: sem regressão de migração/sessão/FTS; 2 achados novos.
+| id | severidade | arquivo:linha | problema | evidência | correção |
+|---|---|---|---|---|---|
+| R5-DB-01 | Baixa | crates/rustsound-db/src/lib.rs:140,213,262 | `filter_map(Result::ok)` engole todo erro de linha, não só `VideoId` inválido | O fix do R4-DB-01 descarta silenciosamente erros de step/conversão: um I/O, banco malformado ou FTS corrompido vira resultado vazio/parcial sem log nem `Event::Failed`; `track()` (lib.rs:230-240) ainda propaga, comportamento inconsistente | Logar `warn` com a linha descartada e só tolerar `FromSqlConversionFailure` de `VideoId`; propagar os demais erros |
+| R5-DB-02 | Info | crates/rustsound-db/src/lib.rs:374-546 | Fix do R4-DB-01 sem teste de regressão | Nenhum teste grava `video_id` inválido via SQL para garantir que as outras linhas continuam retornando (AGENTS.md regra 8); os testes só usam ids válidos | Inserir linha inválida com `INSERT` cru e verificar que `search`/`playlist_tracks` devolvem as demais |

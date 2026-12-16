@@ -1,0 +1,5 @@
+# Revisor 06 — Visual (Rodada 5) · main 9ee4152 · somente leitura · não repito V-01…, R2-V-…, R3-V-…, R4-V-…
+| id | severidade | arquivo:linha | problema | princípio | correção |
+|---|---|---|---|---|---|
+| R5-V-01 | Baixa | `crates/rustsound-ui/src/lib.rs:485-496` | A linha da faixa reserva 40 px de altura e largura total no `ui.horizontal`, mas o `Button` interativo fica do tamanho do texto: 28 px de altura (`interact_size.y`) e largura do rótulo. O destaque de seleção (`frame(true)`) vira uma pílula ao redor do texto, e clicar no espaço vazio da linha não seleciona nem toca. | Design System §Estados (alvo mínimo 24×24 e seleção na linha) e §Regras de consistência (mesma gramática de lista) | Dar ao botão a linha inteira (`.min_size(vec2(ui.available_width(), row_height))` ou `add_sized` com layout à esquerda), moldura constante entre linhas, e pintar a seleção no fundo da linha. |
+Sem snapshot dos dois temas; a camada visual (paleta, espaçamento, tipografia) não mudou desde a Rodada 4 e os demais desvios continuam os IDs abertos acima.
