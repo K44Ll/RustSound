@@ -193,7 +193,7 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
         cache_dir: &Path,
     ) -> Result<PathBuf, YouTubeError> {
         if let Some(cached) = cached_audio(cache_dir, video_id) {
-            return Ok(cached);
+            return ensure_supported(cached);
         }
         let template = cache_dir.join("%(id)s.%(ext)s");
         let output = self.run(&[
@@ -224,22 +224,26 @@ impl<R: CommandRunner> YouTubeGateway for YtDlpGateway<R> {
                 path.display()
             )));
         }
-        // The current decoder stack handles MP4/AAC, MP3, FLAC, Vorbis and WAV,
-        // but not Opus. Fail early with an actionable message instead of
-        // handing an undecodable file to the player.
-        let extension = path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if extension == "webm" || extension == "opus" {
-            return Err(YouTubeError::UnsupportedFormat(format!(
-                "Opus/WebM ({})",
-                path.display()
-            )));
-        }
-        Ok(path)
+        ensure_supported(path)
     }
+}
+
+/// The current decoder stack handles MP4/AAC, MP3, FLAC, Vorbis and WAV, but
+/// not Opus. Fail early with an actionable message instead of handing an
+/// undecodable file to the player.
+fn ensure_supported(path: PathBuf) -> Result<PathBuf, YouTubeError> {
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if extension == "webm" || extension == "opus" {
+        return Err(YouTubeError::UnsupportedFormat(format!(
+            "Opus/WebM ({})",
+            path.display()
+        )));
+    }
+    Ok(path)
 }
 
 /// Returns an already downloaded file for `video_id`, whatever its extension.
@@ -478,7 +482,7 @@ mod tests {
     #[test]
     fn download_reuses_cached_file_without_invoking_ytdlp() {
         let dir = tempfile::tempdir().unwrap();
-        let cached = dir.path().join("dQw4w9WgXcQ.webm");
+        let cached = dir.path().join("dQw4w9WgXcQ.m4a");
         std::fs::write(&cached, b"cached audio").unwrap();
         let gw = gateway(CommandOutput::default());
         let id = VideoId::parse("dQw4w9WgXcQ").unwrap();

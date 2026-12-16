@@ -17,7 +17,6 @@ fn main() {
     let duration = decoder.total_duration();
     let samples = decoder.count();
     println!(
-        "ok: {sample_rate} Hz, {channels} canal(is), {samples} amostras, duração {:?}",
-        duration
+        "ok: {sample_rate} Hz, {channels} canal(is), {samples} amostras, duração {duration:?}"
     );
 }
