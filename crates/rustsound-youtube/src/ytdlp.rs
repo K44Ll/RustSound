@@ -348,11 +348,16 @@ fn cleanup_partial(cache_dir: &Path, video_id: &VideoId) {
     let Ok(entries) = std::fs::read_dir(cache_dir) else {
         return;
     };
+    let prefix = format!("{video_id}.");
     for entry in entries.flatten() {
         let path = entry.path();
-        let is_partial = path.extension().and_then(|ext| ext.to_str()) == Some("part");
-        let matches_id = path.file_stem().and_then(|stem| stem.to_str()) == Some(video_id.as_str());
-        if is_partial && matches_id {
+        // yt-dlp writes "id.ext.part": the stem is "id.ext", so match the full
+        // file name instead of the stem.
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if name.starts_with(&prefix) && name.ends_with(".part") {
             let _ = std::fs::remove_file(path);
         }
     }
