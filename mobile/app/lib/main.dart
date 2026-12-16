@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 
 import 'src/rust/api.dart' as rust_api;
 import 'src/rust/frb_generated.dart';
@@ -116,12 +117,33 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Track> _results = const [];
   Track? _current;
   bool _searching = false;
+  bool _playing = false;
   String _status = 'Busque uma música para começar.';
+
+  // Created on first use so widget tests never touch platform channels.
+  AudioPlayer? _player;
 
   @override
   void dispose() {
     _query.dispose();
+    _player?.dispose();
     super.dispose();
+  }
+
+  Future<void> _togglePlay() async {
+    if (_current == null) return;
+    final player = _player ??= AudioPlayer();
+    if (player.playing) {
+      await player.pause();
+      if (mounted) setState(() => _playing = false);
+      return;
+    }
+    if (player.audioSource == null) {
+      // Placeholder tone until the Rust core exposes a YouTube stream URL.
+      await player.setAsset('assets/tone.wav');
+    }
+    await player.play();
+    if (mounted) setState(() => _playing = true);
   }
 
   Future<void> _search() async {
@@ -218,7 +240,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
               ),
               IconButton(icon: const Icon(Icons.skip_previous), onPressed: () {}),
-              IconButton(icon: const Icon(Icons.play_arrow), onPressed: () {}),
+              IconButton(
+                icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+                onPressed: _togglePlay,
+              ),
               IconButton(icon: const Icon(Icons.skip_next), onPressed: () {}),
             ],
           ),
