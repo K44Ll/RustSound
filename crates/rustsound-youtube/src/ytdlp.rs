@@ -115,10 +115,9 @@ impl CommandRunner for ProcessRunner {
             std::thread::sleep(POLL_INTERVAL);
         };
 
-        let stdout =
-            stdout_reader.map_or_else(Vec::new, |handle| handle.join().unwrap_or_default());
-        let stderr =
-            stderr_reader.map_or_else(Vec::new, |handle| handle.join().unwrap_or_default());
+        let drain_deadline = Duration::from_secs(1);
+        let stdout = stdout_rx.recv_timeout(drain_deadline).unwrap_or_default();
+        let stderr = stderr_rx.recv_timeout(drain_deadline).unwrap_or_default();
         Ok(CommandOutput {
             success: status.success(),
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
