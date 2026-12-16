@@ -1,121 +1,194 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
+/// Boundary between the Flutter shell and the Rust core.
+///
+/// Today the only implementation is [DemoBackend]. The `flutter_rust_bridge`
+/// adapter will implement the same interface and call
+/// `mobile/rustsound-mobile` (`search`, duration formatting), so the UI does
+/// not change when the native backend lands.
+abstract interface class MusicBackend {
+  Future<List<Track>> search(String query);
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class Track {
+  const Track({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.duration = Duration.zero,
+  });
 
-  // This widget is the root of your application.
+  final String id;
+  final String title;
+  final String artist;
+  final Duration duration;
+
+  String get durationLabel {
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+}
+
+/// Local placeholder so the shell can be built and reviewed before the FFI
+/// bindings exist. It never pretends to have reached YouTube.
+class DemoBackend implements MusicBackend {
+  static const _catalog = [
+    Track(id: 'demo-1', title: 'One More Time', artist: 'Daft Punk', duration: Duration(minutes: 5, seconds: 22)),
+    Track(id: 'demo-2', title: 'Veridis Quo', artist: 'Daft Punk', duration: Duration(minutes: 5, seconds: 46)),
+    Track(id: 'demo-3', title: 'Around the World', artist: 'Daft Punk', duration: Duration(minutes: 4, seconds: 2)),
+  ];
+
+  @override
+  Future<List<Track>> search(String query) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) return const [];
+    return _catalog
+        .where((track) =>
+            track.title.toLowerCase().contains(normalized) ||
+            track.artist.toLowerCase().contains(normalized))
+        .toList();
+  }
+}
+
+void main() => runApp(const RustSoundApp());
+
+class RustSoundApp extends StatelessWidget {
+  const RustSoundApp({super.key});
+
   @override
   Widget build(BuildContext context) {
+    const amber = Color(0xFFF2A65A);
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'RustSound',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: amber,
+          brightness: Brightness.dark,
+        ).copyWith(primary: amber),
+        scaffoldBackgroundColor: const Color(0xFF12100E),
+        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1B1815)),
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: HomeScreen(backend: DemoBackend()),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.backend});
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+  final MusicBackend backend;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _HomeScreenState extends State<HomeScreen> {
+  final _query = TextEditingController();
+  List<Track> _results = const [];
+  Track? _current;
+  bool _searching = false;
+  String _status = 'Busque uma música para começar.';
 
-  void _incrementCounter() {
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final query = _query.text.trim();
+    if (query.isEmpty || _searching) return;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _searching = true;
+      _status = 'Pesquisando…';
+    });
+    final tracks = await widget.backend.search(query);
+    if (!mounted) return;
+    setState(() {
+      _searching = false;
+      _results = tracks;
+      _status = tracks.isEmpty
+          ? 'Nenhum resultado para “$query”.'
+          : '${tracks.length} resultado(s) para “$query”.';
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+      appBar: AppBar(title: const Text('RustSound')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _query,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _search(),
+                    decoration: const InputDecoration(
+                      labelText: 'Buscar no YouTube',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: _searching ? null : _search, child: const Text('Buscar')),
+              ],
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(alignment: Alignment.centerLeft, child: Text(_status)),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: ListView.builder(
+              itemCount: _results.length,
+              itemBuilder: (context, index) {
+                final track = _results[index];
+                return ListTile(
+                  leading: const Icon(Icons.music_note),
+                  title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Text(track.durationLabel),
+                  onTap: () => setState(() => _current = track),
+                );
+              },
+            ),
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+      bottomNavigationBar: Material(
+        color: const Color(0xFF25211D),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              const Icon(Icons.album),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _current == null
+                    ? const Text('Nada tocando')
+                    : Text(
+                        '${_current!.title} — ${_current!.artist}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
+              IconButton(icon: const Icon(Icons.skip_previous), onPressed: () {}),
+              IconButton(icon: const Icon(Icons.play_arrow), onPressed: () {}),
+              IconButton(icon: const Icon(Icons.skip_next), onPressed: () {}),
+            ],
+          ),
+        ),
       ),
     );
   }
