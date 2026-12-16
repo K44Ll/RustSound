@@ -84,7 +84,16 @@ struct Controller {
 
 impl Controller {
     fn new(db_path: &Path, events: mpsc::Sender<Event>, cache_dir: PathBuf) -> Self {
-        let gateway = YtDlpGateway::discover();
+        let gateway = YtDlpGateway::discover().map(|gateway| {
+            // Escape hatch for YouTube's bot check; documented in README.
+            if let Some(path) = std::env::var_os("RUSTSOUND_COOKIES") {
+                gateway.with_cookies(path)
+            } else if let Some(browser) = std::env::var_os("RUSTSOUND_COOKIES_FROM_BROWSER") {
+                gateway.with_cookies_from_browser(browser.to_string_lossy().into_owned())
+            } else {
+                gateway
+            }
+        });
         if let Err(err) = &gateway {
             tracing::warn!(%err, "fonte do YouTube indisponível");
         }
