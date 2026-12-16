@@ -1,0 +1,65 @@
+name: release-windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release -p rustsound-app
+
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/RustSound.exe dist/RustSound.exe
+          Invoke-WebRequest -Uri https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile dist/yt-dlp.exe
+          Copy-Item README.md dist/README.md
+          Copy-Item LICENSE dist/LICENSE
+          Compress-Archive -Path dist/* -DestinationPath "RustSound-windows-x64.zip" -Force
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RustSound-windows-x64.zip
+          prerelease: false
+          body: |
+            ## RustSound ${{ github.ref_name }} - primeiro release Windows (qualidade alpha)
+
+            Player de música desktop nativo em Rust, com YouTube como fonte.
+
+            ### O que funciona
+            - Busca no YouTube e lista de resultados
+            - Reprodução de áudio (WASAPI via cpal/rodio)
+            - Fila básica (próxima/pausa/parar/volume)
+            - Persistência local de metadados e histórico em SQLite
+            - Interface egui mínima de busca e transporte
+
+            ### Limitações conhecidas
+            - Build **não assinado**: o SmartScreen pode avisar. Não há instalador; é um ZIP portátil.
+            - Requer Windows 10 ou 11 (x64). Windows 11 é o alvo primário de teste.
+            - Playlists e temas ainda não aparecem na interface.
+            - A integração SMTC/bandeja e o empacotamento MSIX ainda não estão neste release.
+            - O `yt-dlp.exe` vai junto no ZIP e pode precisar de atualização quando o YouTube mudar.
+            - Sujeito aos Termos de Serviço do YouTube; uso pessoal.
+
+            ### Como usar
+            1. Extraia o ZIP em uma pasta.
+            2. Execute `RustSound.exe`.
+            3. Busque uma música e clique para tocar.
+
+            Licença: Apache-2.0.
