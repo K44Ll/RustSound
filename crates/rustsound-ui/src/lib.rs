@@ -381,9 +381,10 @@ impl RustSoundApp {
                 self.preparing = false;
                 self.now_playing = None;
             }
-            if ui
-                .add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"))
-                .clicked()
+            if !self.preparing
+                && ui
+                    .add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"))
+                    .clicked()
                 && let Some(next) = self.queue.advance().cloned()
             {
                 self.play(next);
@@ -460,8 +461,10 @@ impl RustSoundApp {
                 && let Some(track) = self.tracks.get(selected).cloned()
             {
                 self.selected_track = Some(selected);
-                self.queue.select(selected);
-                self.play(track);
+                if !self.preparing {
+                    self.queue.select(selected);
+                    self.play(track);
+                }
             }
         }
 
@@ -484,7 +487,8 @@ impl RustSoundApp {
                 // Stable id per track: filtering/sorting must not move focus
                 // or widget state to another row.
                 let response = ui
-                    .push_id(track.video_id.as_str(), |ui| {
+                    // The same video can legitimately appear twice in a queue.
+                    .push_id((track.video_id.as_str(), index), |ui| {
                         ui.horizontal(|ui| {
                             ui.set_height(row_height);
                             ui.add(
@@ -572,7 +576,10 @@ fn apply_palette(style: &mut egui::Style, dark: bool) {
     visuals.widgets.inactive.bg_fill = rgb(raised);
     visuals.widgets.hovered.bg_fill = if dark { rgb(0x2E2924) } else { rgb(0xF3E1D2) };
     visuals.widgets.active.bg_fill = rgb(selection);
-    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, rgb(selection));
+    // Borders/separators need their own token: the selection fill is nearly
+    // invisible against the panel (1.2:1).
+    visuals.widgets.noninteractive.bg_stroke =
+        egui::Stroke::new(1.0, if dark { rgb(0x7F756B) } else { rgb(0x857A6D) });
 }
 
 impl eframe::App for RustSoundApp {
