@@ -24,7 +24,11 @@ fn playback_ready_plays_the_file_and_shows_now_playing() {
     app.harness.step();
 
     assert_eq!(app.audio.played_files(), vec![path.clone()]);
-    assert_eq!(app.audio.calls(), vec![AudioCall::PlayFile(path)]);
+    // The app applies its initial volume at startup, then plays the file.
+    assert_eq!(
+        app.audio.calls(),
+        vec![AudioCall::SetVolume(0.8), AudioCall::PlayFile(path)]
+    );
     assert_eq!(app.harness.state().now_playing(), Some(&song));
     assert!(app.harness.state().is_playing());
 

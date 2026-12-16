@@ -54,6 +54,8 @@ pub struct RustSoundApp {
     playing: bool,
     playlists: Vec<PlaylistSummary>,
     selected_playlist: Option<i64>,
+    preparing: bool,
+    style_applied: bool,
     new_playlist_name: String,
     command_tx: Sender<Command>,
     event_rx: Receiver<Event>,
@@ -78,11 +80,14 @@ impl RustSoundApp {
             playing: false,
             playlists: Vec::new(),
             selected_playlist: None,
+            preparing: false,
+            style_applied: false,
             new_playlist_name: String::new(),
             command_tx,
             event_rx,
             audio,
         };
+        app.audio.set_volume(app.volume);
         app.send(Command::LoadSession);
         app.send(Command::LoadPlaylists);
         app
@@ -140,6 +145,7 @@ impl RustSoundApp {
 
     fn play(&mut self, track: Track) {
         self.status = format!("Preparando “{}”…", track.title);
+        self.preparing = true;
         self.send(Command::PreparePlayback { track });
     }
 
@@ -154,6 +160,7 @@ impl RustSoundApp {
                 }
                 Event::PlaybackReady { track, path } => match self.audio.play_file(&path) {
                     Ok(()) => {
+                        self.preparing = false;
                         self.status = format!("Tocando “{}”.", track.title);
                         self.now_playing = Some(track);
                         self.playing = true;
@@ -161,6 +168,7 @@ impl RustSoundApp {
                     Err(err) => {
                         // Keep the previous track's state: a failure to open
                         // the next file does not stop audio already playing.
+                        self.preparing = false;
                         self.status = err;
                     }
                 },
@@ -204,6 +212,7 @@ impl RustSoundApp {
                 Event::Failed { context, message } => {
                     // A failed search/playlist must not stop audio that is
                     // already playing.
+                    self.preparing = false;
                     self.status = format!("{context}: {message}");
                 }
             }
@@ -308,12 +317,13 @@ impl RustSoundApp {
     fn transport(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
+            let play_label = if self.playing {
+                "⏸ Pausar"
+            } else {
+                "▶ Tocar"
+            };
             if ui
-                .button(if self.playing {
-                    "⏸ Pausar"
-                } else {
-                    "▶ Tocar"
-                })
+                .add_enabled(self.now_playing.is_some(), egui::Button::new(play_label))
                 .clicked()
             {
                 if self.playing {
@@ -335,7 +345,9 @@ impl RustSoundApp {
                 self.playing = false;
                 self.now_playing = None;
             }
-            if ui.button("⏭ Próxima").clicked()
+            if ui
+                .add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"))
+                .clicked()
                 && let Some(next) = self.queue.advance().cloned()
             {
                 self.play(next);
@@ -373,10 +385,21 @@ impl RustSoundApp {
                 let track = &self.tracks[index];
                 let duration = track.duration_label().unwrap_or_default();
                 let label = format!("{}  ·  {}  ·  {}", track.title, track.artist, duration);
-                let response = ui.add_sized(
-                    [ui.available_width(), row_height],
-                    egui::Button::new(label).frame(false).truncate(),
-                );
+                // Stable id per track: filtering/sorting must not move focus
+                // or widget state to another row.
+                let response = ui
+                    .push_id(track.video_id.as_str(), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.set_height(row_height);
+                            ui.add(
+                                egui::Label::new(label)
+                                    .truncate()
+                                    .sense(egui::Sense::click()),
+                            )
+                        })
+                        .inner
+                    })
+                    .inner;
                 if response.clicked() {
                     to_play = Some(track.clone());
                 }
@@ -392,11 +415,21 @@ impl eframe::App for RustSoundApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.drain_events();
 
+        if !self.style_applied {
+            // Comfortable desktop density: egui's default target is ~20 px,
+            // below the 24/32 minimum in the design system.
+            ui.ctx().all_styles_mut(|style| {
+                style.spacing.interact_size.y = 28.0;
+                style.spacing.button_padding = egui::vec2(8.0, 4.0);
+            });
+            self.style_applied = true;
+        }
+
         let busy = self.pending > 0;
         if busy || self.playing {
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
-        if self.playing && self.audio.is_finished() {
+        if self.playing && !self.preparing && self.audio.is_finished() {
             self.playing = false;
             if let Some(next) = self.queue.advance().cloned() {
                 self.play(next);
