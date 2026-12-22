@@ -150,7 +150,7 @@ class TransportBar extends StatelessWidget {
 /// Two-pixel progress line. While buffering it animates and announces
 /// "Carregando"; otherwise it is a quiet determinate hairline.
 class _ProgressHairline extends StatelessWidget {
-  const _ProgressHairline({super.key, required this.progress, required this.buffering});
+  const _ProgressHairline({required this.progress, required this.buffering});
 
   final double? progress;
   final bool buffering;
@@ -181,7 +181,7 @@ class _ProgressHairline extends StatelessWidget {
 
 /// Square thumbnail for the mini player: generated art or a quiet note.
 class _CoverThumb extends StatelessWidget {
-  const _CoverThumb({super.key, required this.track});
+  const _CoverThumb({required this.track});
 
   final Track? track;
 
@@ -215,7 +215,7 @@ class _CoverThumb extends StatelessWidget {
 /// Artist line, or the failure message with an icon so color is not the only
 /// signal.
 class _Subtitle extends StatelessWidget {
-  const _Subtitle({super.key, required this.artist, required this.error});
+  const _Subtitle({required this.artist, required this.error});
 
   final String? artist;
   final String? error;

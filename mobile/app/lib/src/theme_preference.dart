@@ -12,7 +12,7 @@ import 'theme.dart';
 class ThemePreference {
   const ThemePreference.followSystem() : theme = null;
 
-  const ThemePreference.fixed(AppTheme theme) : theme = theme;
+  const ThemePreference.fixed(AppTheme this.theme);
 
   /// The chosen theme, or null when the system decides.
   final AppTheme? theme;

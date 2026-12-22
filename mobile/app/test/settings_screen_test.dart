@@ -39,7 +39,13 @@ void main() {
     expect(find.text('Escuro'), findsOneWidget);
     expect(find.text('Qualidade do áudio'), findsOneWidget);
     expect(find.text('Cache offline'), findsOneWidget);
-    expect(find.text('Segue o sistema'), findsNWidgets(2));
+    expect(find.text('Segue o sistema'), findsOneWidget);
+    // O Sobre fica abaixo da dobra: a lista constroi sob demanda.
+    await tester.scrollUntilVisible(
+      find.text('Sobre o RustSound'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Sobre o RustSound'), findsOneWidget);
     expect(find.textContaining('1.0.0+1'), findsOneWidget);
   });
@@ -113,7 +119,6 @@ void main() {
   testWidgets('theme options are labelled and exactly one is selected',
       (tester) async {
     final handle = tester.ensureSemantics();
-    addTearDown(handle.dispose);
 
     await tester.pumpWidget(_host(theme: AppTheme.escuro));
     await _openPicker(tester);
@@ -130,6 +135,7 @@ void main() {
     expect(selected, findsOneWidget);
     expect((tester.widget<ListTile>(selected).title! as Text).data, 'Escuro');
     expect(find.byIcon(Icons.check), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('settings and the picker tolerate 200% text', (tester) async {

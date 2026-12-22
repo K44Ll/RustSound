@@ -246,7 +246,7 @@ class PlayerScreen extends StatelessWidget {
                 ? null
                 : (index) {
                     Navigator.of(sheetContext).pop();
-                    select!(index);
+                    select(index);
                   },
           ),
         );
@@ -271,7 +271,6 @@ String _formatTime(Duration value) {
 /// Seek slider with an optimistic value while dragging.
 class _SeekSlider extends StatefulWidget {
   const _SeekSlider({
-    super.key,
     required this.position,
     required this.duration,
     required this.buffering,
@@ -360,7 +359,7 @@ class _SeekSliderState extends State<_SeekSlider> {
 }
 
 class _BufferingLabel extends StatelessWidget {
-  const _BufferingLabel({super.key, required this.style});
+  const _BufferingLabel({required this.style});
 
   final TextStyle? style;
 
@@ -397,7 +396,6 @@ class _BufferingLabel extends StatelessWidget {
 /// Play/pause, previous/next and the two mode toggles.
 class _TransportControls extends StatelessWidget {
   const _TransportControls({
-    super.key,
     required this.playing,
     required this.shuffle,
     required this.repeat,
@@ -444,7 +442,7 @@ class _TransportControls extends StatelessWidget {
           active: shuffle,
           tooltip: shuffle ? 'Aleatório ligado' : 'Aleatório desligado',
           onPressed:
-              shuffleChanged == null ? null : () => shuffleChanged!(!shuffle),
+              shuffleChanged == null ? null : () => shuffleChanged(!shuffle),
         ),
         IconButton(
           iconSize: 32,
@@ -478,7 +476,7 @@ class _TransportControls extends StatelessWidget {
           tooltip: _repeatLabel(repeat),
           onPressed: repeatChanged == null
               ? null
-              : () => repeatChanged!(_nextRepeat(repeat)),
+              : () => repeatChanged(_nextRepeat(repeat)),
         ),
       ],
     );
@@ -489,7 +487,6 @@ class _TransportControls extends StatelessWidget {
 /// a color. The tooltip states the state in words for screen readers.
 class _ModeButton extends StatelessWidget {
   const _ModeButton({
-    super.key,
     required this.icon,
     required this.active,
     required this.tooltip,
@@ -531,7 +528,7 @@ class _ModeButton extends StatelessWidget {
 }
 
 class _VolumeRow extends StatelessWidget {
-  const _VolumeRow({super.key, required this.volume, required this.onChanged});
+  const _VolumeRow({required this.volume, required this.onChanged});
 
   final double volume;
   final ValueChanged<double> onChanged;
@@ -573,7 +570,7 @@ class _VolumeRow extends StatelessWidget {
 }
 
 class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({super.key, required this.message});
+  const _ErrorBanner({required this.message});
 
   final String message;
 
@@ -607,7 +604,7 @@ class _ErrorBanner extends StatelessWidget {
 }
 
 class _QueueRow extends StatelessWidget {
-  const _QueueRow({super.key, required this.count, required this.onTap});
+  const _QueueRow({required this.count, required this.onTap});
 
   final int count;
   final VoidCallback? onTap;
@@ -654,7 +651,6 @@ class _QueueRow extends StatelessWidget {
 
 class _QueueSheet extends StatelessWidget {
   const _QueueSheet({
-    super.key,
     required this.queue,
     required this.currentIndex,
     required this.onSelect,
@@ -732,7 +728,7 @@ class _QueueSheet extends StatelessWidget {
                         track.durationLabel,
                         style: context.textTheme.labelMedium,
                       ),
-                      onTap: select == null ? null : () => select!(index),
+                      onTap: select == null ? null : () => select(index),
                     );
                   },
                 ),
