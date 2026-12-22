@@ -14,9 +14,18 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      '$index / $label'.toUpperCase(),
-      style: context.textTheme.labelMedium?.copyWith(color: context.tokens.muted),
+    // The index is visual rhythm, not information: a screen reader gets the
+    // section name as a heading and never hears "03 barra".
+    return Semantics(
+      header: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Text(
+          '$index / $label'.toUpperCase(),
+          style: context.textTheme.labelMedium
+              ?.copyWith(color: context.tokens.muted),
+        ),
+      ),
     );
   }
 }
