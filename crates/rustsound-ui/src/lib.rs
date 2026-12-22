@@ -13,6 +13,7 @@ use eframe::egui;
 use rustsound_core::{AudioControl, Command, DEFAULT_VOLUME, Event, PlaylistSummary, Queue, Track};
 
 pub mod theme;
+mod views;
 
 pub use theme::ThemeKind;
 
@@ -245,45 +246,6 @@ impl RustSoundApp {
                 }
             }
         }
-    }
-
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.heading("RustSound");
-            ui.add_space(16.0);
-            let label = ui.label("Buscar no YouTube");
-            // The label and the trailing controls already consumed part of the
-            // row: measure after them so the field never pushes the theme
-            // selector out of the window.
-            let field_width = (ui.available_width() - 190.0).max(120.0);
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Artista, música…")
-                    .desired_width(field_width),
-            );
-            let response = response.labelled_by(label.id);
-            self.text_focus = response.has_focus();
-            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                // The same Enter must not also activate the track list.
-                self.enter_consumed = true;
-                self.start_search();
-            }
-            if ui.button("Buscar").clicked() {
-                self.start_search();
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::ComboBox::from_id_salt("theme")
-                    .selected_text(self.theme.label())
-                    .width(96.0)
-                    .show_ui(ui, |ui| {
-                        for kind in ThemeKind::ALL {
-                            ui.selectable_value(&mut self.theme, kind, kind.label());
-                        }
-                    });
-            });
-        });
-        ui.add_space(8.0);
     }
 
     fn playlist_panel(&mut self, ui: &mut egui::Ui) {
@@ -562,14 +524,16 @@ impl eframe::App for RustSoundApp {
             }
         }
 
-        egui::Panel::top("top_bar").show(ui, |ui| self.top_bar(ui));
+        egui::Panel::top("top_bar").show(ui, |ui| views::navigation::top_bar(self, ui));
         egui::Panel::bottom("transport").show(ui, |ui| self.transport(ui));
         egui::Panel::left("playlists")
             .resizable(true)
             .default_size(220.0)
             .min_size(180.0)
             .show(ui, |ui| self.playlist_panel(ui));
+        views::navigation::queue_panel(self, ui);
         egui::CentralPanel::default().show(ui, |ui| {
+            views::navigation::section_header(self, ui);
             if self.pending > 0 {
                 ui.horizontal(|ui| {
                     ui.spinner();
