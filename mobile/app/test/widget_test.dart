@@ -20,4 +20,27 @@ void main() {
     expect(find.text('One More Time'), findsOneWidget);
     expect(find.text('Veridis Quo'), findsOneWidget);
   });
+
+  test('every theme builds a theme with the RustSound tokens attached', () {
+    for (final theme in AppTheme.values) {
+      final data = theme.themeData;
+      expect(data.extension<RustSoundTokens>(), isNotNull);
+      expect(data.useMaterial3, isTrue);
+    }
+  });
+
+  testWidgets('settings switches the active theme', (tester) async {
+    await tester.pumpWidget(RustSoundApp(backend: DemoBackend()));
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Configurações'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Claro'));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.text('Tema'));
+    expect(Theme.of(context).brightness, Brightness.light);
+  });
 }
