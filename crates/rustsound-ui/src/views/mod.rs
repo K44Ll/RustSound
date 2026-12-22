@@ -7,3 +7,4 @@
 pub mod library;
 pub mod navigation;
 pub mod player;
+pub mod settings;

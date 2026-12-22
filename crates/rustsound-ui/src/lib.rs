@@ -12,10 +12,15 @@ use std::{
 use eframe::egui;
 use rustsound_core::{AudioControl, Command, DEFAULT_VOLUME, Event, PlaylistSummary, Queue, Track};
 
+pub mod a11y;
 pub mod theme;
-mod views;
+pub mod views;
 
 pub use theme::ThemeKind;
+
+/// Ctrl+F / Cmd+F jumps to the search field from anywhere in the window.
+const SEARCH_SHORTCUT: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::F);
 
 /// Placeholder used when no audio device is available (CI, headless machines).
 pub struct UnavailableAudio {
@@ -70,6 +75,8 @@ pub struct RustSoundApp {
     text_focus: bool,
     enter_consumed: bool,
     new_playlist_name: String,
+    error: Option<String>,
+    settings: views::settings::Preferences,
     command_tx: Sender<Command>,
     event_rx: Receiver<Event>,
     audio: Box<dyn AudioControl>,
@@ -101,6 +108,8 @@ impl RustSoundApp {
             text_focus: false,
             enter_consumed: false,
             new_playlist_name: String::new(),
+            error: None,
+            settings: views::settings::Preferences::default(),
             command_tx,
             event_rx,
             audio,
@@ -149,6 +158,7 @@ impl RustSoundApp {
             self.pending += 1;
         } else {
             self.status = "O serviço de música não está disponível.".into();
+            self.error = Some(self.status.clone());
         }
     }
 
@@ -243,6 +253,7 @@ impl RustSoundApp {
                     // already playing.
                     self.preparing = false;
                     self.status = format!("{context}: {message}");
+                    self.error = Some(self.status.clone());
                 }
             }
         }
@@ -252,12 +263,15 @@ impl RustSoundApp {
         ui.add_space(8.0);
         ui.heading("Playlists");
         ui.add_space(4.0);
+        let name_label = ui.label(egui::RichText::new("Nome da nova playlist").small().weak());
         ui.horizontal(|ui| {
-            let name_field = ui.add(
-                egui::TextEdit::singleline(&mut self.new_playlist_name)
-                    .hint_text("Nome")
-                    .desired_width(100.0),
-            );
+            let name_field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.new_playlist_name)
+                        .hint_text("Nome")
+                        .desired_width(100.0),
+                )
+                .labelled_by(name_label.id);
             self.text_focus |= name_field.has_focus();
             let submitted =
                 name_field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -307,11 +321,12 @@ impl RustSoundApp {
             .now_playing
             .clone()
             .or_else(|| self.queue.current().cloned());
-        if ui
-            .add_enabled(
-                has_selection && current_track.is_some(),
-                egui::Button::new("Adicionar atual"),
-            )
+        let add_current = ui.add_enabled(
+            has_selection && current_track.is_some(),
+            egui::Button::new("Adicionar atual"),
+        );
+        if add_current
+            .on_disabled_hover_text("Selecione uma playlist e uma faixa.")
             .clicked()
             && let (Some(playlist_id), Some(track)) = (self.selected_playlist, current_track)
         {
@@ -320,8 +335,9 @@ impl RustSoundApp {
                 video_id: track.video_id,
             });
         }
-        if ui
-            .add_enabled(has_selection, egui::Button::new("▶ Tocar playlist"))
+        let play_playlist = ui.add_enabled(has_selection, egui::Button::new("▶ Tocar playlist"));
+        if play_playlist
+            .on_disabled_hover_text("Selecione uma playlist.")
             .clicked()
             && let Some(playlist_id) = self.selected_playlist
         {
@@ -337,8 +353,9 @@ impl RustSoundApp {
             } else {
                 "▶ Tocar"
             };
-            if ui
-                .add_enabled(self.now_playing.is_some(), egui::Button::new(play_label))
+            let play = ui.add_enabled(self.now_playing.is_some(), egui::Button::new(play_label));
+            if play
+                .on_disabled_hover_text("Nenhuma faixa carregada.")
                 .clicked()
             {
                 if self.playing {
@@ -361,13 +378,13 @@ impl RustSoundApp {
                 self.preparing = false;
                 self.now_playing = None;
             }
-            if !self.preparing
-                && ui
-                    .add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"))
-                    .clicked()
-                && let Some(next) = self.queue.advance().cloned()
-            {
-                self.play(next);
+            if !self.preparing {
+                let next = ui.add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"));
+                if next.on_disabled_hover_text("A fila está vazia.").clicked()
+                    && let Some(track) = self.queue.advance().cloned()
+                {
+                    self.play(track);
+                }
             }
             ui.add_space(12.0);
             if let Some(track) = &self.now_playing {
@@ -463,7 +480,13 @@ impl RustSoundApp {
             for index in range {
                 let track = &self.tracks[index];
                 let duration = track.duration_label().unwrap_or_default();
+                let selected = selected_index == Some(index);
                 let label = format!("{}  ·  {}  ·  {}", track.title, track.artist, duration);
+                let accessible = if selected {
+                    format!("{label}, selecionada")
+                } else {
+                    label.clone()
+                };
                 // Stable id per track: filtering/sorting must not move focus
                 // or widget state to another row.
                 let response = ui
@@ -472,7 +495,7 @@ impl RustSoundApp {
                         ui.horizontal(|ui| {
                             ui.set_height(row_height);
                             let row_rect = ui.max_rect();
-                            if selected_index == Some(index) {
+                            if selected {
                                 ui.painter().rect_filled(
                                     row_rect,
                                     0.0,
@@ -481,7 +504,15 @@ impl RustSoundApp {
                             }
                             ui.add(egui::Label::new(label).truncate());
                             // The whole row is the target, not just the text.
-                            ui.interact(row_rect, ui.scope_id().with("row"), egui::Sense::click())
+                            let response = ui.interact(
+                                row_rect,
+                                ui.scope_id().with("row"),
+                                egui::Sense::click(),
+                            );
+                            // A row built from `interact` has no name of its
+                            // own; without this a screen reader says "button".
+                            a11y::name_widget(&response, &accessible);
+                            response
                         })
                         .inner
                     })
@@ -502,16 +533,25 @@ impl RustSoundApp {
             }
         }
     }
+
+    /// Reinstalls the theme and forwards motion/scale preferences.
+    ///
+    /// Called before drawing and again after the settings surface, because a
+    /// theme picked inside it should affect the very next frame.
+    fn apply_preferences(&mut self, ctx: &egui::Context) {
+        if self.applied_theme != Some(self.theme) {
+            self.theme.apply(ctx);
+            self.applied_theme = Some(self.theme);
+            self.settings.invalidate_style();
+        }
+        self.settings.apply(ctx);
+    }
 }
 
 impl eframe::App for RustSoundApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.drain_events();
-
-        if self.applied_theme != Some(self.theme) {
-            self.theme.apply(ui.ctx());
-            self.applied_theme = Some(self.theme);
-        }
+        self.apply_preferences(ui.ctx());
 
         let busy = self.pending > 0;
         if busy || self.playing {
@@ -533,9 +573,18 @@ impl eframe::App for RustSoundApp {
             .show(ui, |ui| views::library::playlist_panel(self, ui));
         views::navigation::queue_panel(self, ui);
         egui::CentralPanel::default().show(ui, |ui| {
+            if let Some(message) = self.error.clone() {
+                if views::settings::error_banner(ui, &message) {
+                    self.error = None;
+                }
+                ui.separator();
+            }
             views::navigation::section_header(self, ui);
             views::library::library_panel(self, ui);
         });
+        // Drawn after the panels: a modal must sit above the whole window.
+        views::settings::show(ui.ctx(), &mut self.settings, &mut self.theme);
+        self.apply_preferences(ui.ctx());
         // One-frame ownership: set by the search/name fields, read by the list.
         self.enter_consumed = false;
     }
