@@ -60,10 +60,12 @@ void main() {
     await tester.tap(find.text('Configurações'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Tema'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Claro'));
     await tester.pumpAndSettle();
 
-    final context = tester.element(find.text('Tema'));
+    final context = tester.element(find.text('Aparência'));
     expect(Theme.of(context).brightness, Brightness.light);
   });
 }
