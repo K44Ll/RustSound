@@ -202,7 +202,7 @@ O plugin Claude (`.claude-plugin/marketplace.json`, `plugins/gstack/`) registra 
 
 - `hosts/opencode.ts`: tier `experimental`; capabilities `toolExecution: true`, `questions: 'native'`, `planMode: true`, `delegation: true`, `browser: true`, `safetyHooks: 'advisory'`.
 - `globalRoot`: `~/.config/opencode/skills/gstack` (no Windows desta máquina: `C:\Users\Dell\.config\opencode\skills\gstack`).
-- Reescreve caminhos `~/.claude/skills/gstack` → `~/.config/opencode/skills/gstack`, `.claude/skills` → `.opencode/skills`.
+- Reescreve caminhos `~/.claude/skills/gstack` → `~/.config/opencode/skills/gstack`, `.claude/skills` → `.agents/skills`.
 - Frontmatter em modo **allowlist**: mantém apenas `name` e `description`; remove `allowed-tools`, `triggers`, `hooks`, `contract`, `preamble-tier`, `version`.
 - Reescreve `AskUserQuestion` para a ferramenta `question` do OpenCode (glossário no preamble). Para `ExitPlanMode`: "tell the user the plan is ready and wait instead".
 - `./setup --host opencode` escreve comandos em `~/.config/opencode/commands/gstack-*.md`, com `agent: build` e `subtask: false`, porque sem o arquivo de comando o `/<skill>` do OpenCode cai no agente `plan` e falha ("Task cancelled").

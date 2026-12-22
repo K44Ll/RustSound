@@ -56,7 +56,7 @@ O que os arquivos assumem do ambiente hospedeiro:
 3. **Sub-agentes**: doc-coauthoring ("sub-agents ... e.g., in Claude Code"), skill-creator (spawn de subagentes para testes/baseline/grader), pptx (QA visual por subagente), claude-api (`Task tool`, subagentes analisadores). No OpenCode: tool `subagent` com agentes `general`/`explore` (sempre em background, resultado não-imediato).
 4. **Claude Code CLI**: skill-creator usa `claude -p` via `scripts/run_loop.py`/`run_eval.py` para otimização da description; `run_loop.py` recebe `--model <model-id-powering-this-session>`. No OpenCode não há `claude` CLI; precisaria adaptar para `opencode run` (ou pular).
 5. **Slash commands**: claude-api define subcomandos estilo `/claude-api <subcommand>` (migrate, prompt-audit, harness-audit, upgrade, api-version, cost-optimize, latency-optimize, build-eval, hillclimb, preserved-thinking-migration). No OpenCode podem virar comandos customizados ou apenas texto no prompt.
-6. **Distribuição por plugin marketplace**: `.claude-plugin/marketplace.json` é específico do Claude Code; irrelevante para OpenCode (que usa `.opencode/skills/`).
+6. **Distribuição por plugin marketplace**: `.claude-plugin/marketplace.json` é específico do Claude Code; irrelevante para OpenCode (que usa `.agents/skills/`).
 7. **Plataformas nomeadas**: Claude.ai, Cowork, Claude Code (seções inteiras dedicadas no skill-creator e claude-api), Claude Agent SDK, Managed Agents.
 
 ## O que precisaria ser adaptado para OpenCode

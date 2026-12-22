@@ -26,7 +26,7 @@
 
 ## Inventário de skills (7)
 
-Todas estão em `.claude/skills/<nome>/SKILL.md` (o orquestrador também é gerado em `.opencode/skills/design/ui-ux-pro-max/` pelo CLI).
+Todas estão em `.claude/skills/<nome>/SKILL.md` (o orquestrador também é gerado em `.agents/skills/design/ui-ux-pro-max/` pelo CLI).
 
 | # | Nome | Caminho | Descrição | Recursos auxiliares |
 |---|------|---------|-----------|---------------------|
@@ -52,7 +52,7 @@ Total: 293 arquivos nas 7 skills. O `design` declara `brand`, `design-system` e 
 ## Compatibilidade com OpenCode
 
 O repositório **suporta OpenCode oficialmente**:
-- `uipro init --ai opencode` instala em `.opencode/skills/design/ui-ux-pro-max/` (template `src/ui-ux-pro-max/templates/platforms/opencode.json`: `installType: full`, `skillPath: skills/ui-ux-pro-max`, `scriptPath: skills/ui-ux-pro-max/scripts/search.py`, frontmatter apenas `name` + `description` - formato nativo de skill do OpenCode).
+- `uipro init --ai opencode` instala em `.agents/skills/design/ui-ux-pro-max/` (template `src/ui-ux-pro-max/templates/platforms/opencode.json`: `installType: full`, `skillPath: skills/ui-ux-pro-max`, `scriptPath: skills/ui-ux-pro-max/scripts/search.py`, frontmatter apenas `name` + `description` - formato nativo de skill do OpenCode).
 - O CLI detecta `.opencode` (`cli/src/utils/detect.ts`) e copia o orquestrador com `data/` + `scripts/`, além das 6 sub-skills irmãs de `assets/skills/` para o diretório de skills (função `listBundledSubSkills()` em `cli/src/utils/template.ts`).
 - README lista OpenCode entre os agentes suportados no "Skill Mode (Auto-activate)".
 
@@ -67,7 +67,7 @@ O repositório **suporta OpenCode oficialmente**:
 | `/plugin marketplace add` / `/plugin install` | README | Marketplace de plugins do Claude Code | Sem equivalente; copiar as pastas de skill manualmente |
 | `.claude-plugin/` e `.agents/plugins/marketplace.json` | raiz | Manifests de marketplace de plugins | Ignorar em OpenCode |
 | `/slides:create` | `design-system/SKILL.md` (linha 238) | Slash command | Reescrever como instrução ou criar comando próprio |
-| "Claude Code reports it as the skill's base directory" | 5 SKILL.md (seção "Script Paths") | Suposição sobre como o caminho da skill é exposto | Em OpenCode, usar o caminho absoluto da pasta da skill (`.opencode/skills/<nome>/`) ao chamar scripts; manter o cwd na raiz do projeto |
+| "Claude Code reports it as the skill's base directory" | 5 SKILL.md (seção "Script Paths") | Suposição sobre como o caminho da skill é exposto | Em OpenCode, usar o caminho absoluto da pasta da skill (`.agents/skills/<nome>/`) ao chamar scripts; manter o cwd na raiz do projeto |
 | `.claude/settings.json` com allowlist de permissões | `stack/` | Permissões do Claude Code | Equivalente em `opencode.json` (`permission`) |
 | Hooks | - | **Não há** hooks no repositório (nenhum diretório `hooks/`, nada em `plugin.json`) | Nada a adaptar |
 

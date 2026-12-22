@@ -44,7 +44,7 @@ Mecânicas, em todas:
 - Removidos os blocos de preamble compartilhado (`Shared preamble`, `Preamble (run first/after scope gate)`, `Claims Need Evidence`, `Ground Rules`, `Completion Status & Questions`), a telemetria (`gstack-skill-start/end`) e as instruções de `./setup`/`/gstack-upgrade`.
 - `AskUserQuestion` → `question`; `WebFetch` → `webfetch`; `TodoWrite` → `todowrite` (não havia `WebFetch`/`TodoWrite` nas selecionadas).
 - Linhas `!`cmd``, quando sobravam, viraram "Run this command manually with the shell tool".
-- Caminhos de arquivos de apoio que existem localmente foram reescritos para `.opencode/skills/<skill>/...`; chamadas a `bin/gstack-*` ficaram como estão, com a nota de indisponibilidade.
+- Caminhos de arquivos de apoio que existem localmente foram reescritos para `.agents/skills/<skill>/...`; chamadas a `bin/gstack-*` ficaram como estão, com a nota de indisponibilidade.
 - Nota no topo de cada SKILL.md: hooks do gstack não rodam no OpenCode (gates consultivos), instalação local (sem marketplace/instalador), helpers indisponíveis, `ExitPlanMode` sem equivalente (avisar o plano e esperar), `CLAUDE.md` → `AGENTS.md`, e `/gstack-*` cruzados não instalados.
 
 Específicas:
@@ -100,5 +100,5 @@ Nas **não selecionadas** (para referência): Xcode/macOS (iOS), Aside (browser/
 ## 6. Verificação feita
 
 - Cada SKILL.md adaptado foi validado: frontmatter só com `name` + `description`, `name` igual ao diretório, H1 presente, nota presente, sem `AskUserQuestion`/`WebFetch`/`TodoWrite`, sem linhas `!`cmd``, sem títulos de preamble.
-- Todas as referências `.opencode/skills/<skill>/<arquivo>` apontam para arquivos existentes.
+- Todas as referências `.agents/skills/<skill>/<arquivo>` apontam para arquivos existentes.
 - Nada do clone foi executado; nenhum script, hook ou instalador do gstack foi rodado. Nenhum `.env` foi lido.

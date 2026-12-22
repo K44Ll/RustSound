@@ -124,7 +124,7 @@ Referências aos recursos disponíveis no OpenCode desta sessão: skill tool nat
 | Hooks `PreToolUse` + `.claude/settings.json` | `git-guardrails-claude-code` | API de hooks do OpenCode é via plugins, formato diferente; não há JSON de settings equivalente | Descartar ou reescrever como plugin/permissão do OpenCode |
 | `claude --bg` / `claude agents` | `claude-handoff` | CLI específica do Claude Code | Descartar (o `handoff` portátil já cobre o resumo) ou reescrever com `opencode run`/subagent |
 | `CLAUDE.md` preferido a `AGENTS.md` | `setup-matt-pocock-skills`, `retro`, `writing-for-agents`, `ea` | No OpenCode, `AGENTS.md` é o arquivo canônico | Inverter a preferência: `AGENTS.md` primeiro |
-| `~/.claude/skills`, `~/.agents/skills` (symlinks) | `scripts/link-skills.sh` (dev) | Diretórios de outros harnesses | Ignorar; instalar em `.opencode/skills` ou `~/.config/opencode/skills` |
+| `~/.claude/skills`, `~/.agents/skills` (symlinks) | `scripts/link-skills.sh` (dev) | Diretórios de outros harnesses | Ignorar; instalar em `.agents/skills` ou `~/.config/opencode/skills` |
 | `TodoWrite`, `Task`, `AskUserQuestion` | — | Nenhuma ocorrência | Nada a fazer. O repo rejeita explicitamente usar o question tool nativo (`.out-of-scope/native-question-tool.md`) |
 | Worktrees | `implement-spec` | Existem ferramentas de worktree neste harness (`opencode.worktree_*`), mas subagentes podem não tê-las | Orquestrador cria/gerencia worktrees e passa caminhos aos subagentes |
 | `gh` / `glab` | `triage`, `to-spec`, `to-tickets`, `wayfinder`, `setup-matt-pocock-skills`, `pr` | Dependência de shell, não do harness | Funciona se os CLIs estiverem instalados e autenticados |

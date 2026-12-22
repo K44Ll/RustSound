@@ -1,8 +1,10 @@
 # SKILLS-INDEX - Biblioteca de Skills RatioEcossystem
 
-Indice de todas as skills instaladas em `.opencode/skills` (gerado do disco em 2026-12-21). Categoria, origem, compatibilidade e dependencias estao no cabecalho de cada secao; a matriz detalhada fica em `COMPATIBILITY-MATRIX.md` e as fontes em `SOURCE-REGISTRY.md`.
+Indice de todas as skills instaladas em `.agents/skills` (gerado do disco em 2026-12-21). Categoria, origem, compatibilidade e dependencias estao no cabecalho de cada secao; a matriz detalhada fica em `COMPATIBILITY-MATRIX.md` e as fontes em `SOURCE-REGISTRY.md`.
 
-Total: 181 skills. (178 em 2026-12-21; +3 adicionadas manualmente em 2026-12-22: `mobile-agent-testers`, `find-skills`, `flutter-build-responsive-layout`.)
+Layout em disco (2026-12-22): `.agents/skills/<grupo>/<skill>/SKILL.md`, com grupos `rust`, `product`, `engineering`, `design`, `security`, `docs`, `meta`, `mobile`, `sentry`, `supabase`, `vercel`, `ratio`. O ID da skill continua sendo o nome da pasta que contem o `SKILL.md` (o agrupamento nao muda IDs).
+
+Total: 239 skills em disco, organizadas em 12 grupos (ver nota de layout abaixo).
 
 ## Supabase - 2 skills
 
@@ -235,7 +237,7 @@ Total: 181 skills. (178 em 2026-12-21; +3 adicionadas manualmente em 2026-12-22:
 | `sentry-setup-releases` | Set up Sentry releases and deploy tracking — tag events with a version and environment, create the release in CI with its commits, and wire up suspect commits and code... | instalada (adaptada) |
 | `sentry-snapshots-cocoa` | Full Sentry Snapshots setup for Apple/Cocoa projects. Use when asked to "setup SnapshotPreviews", "setup Apple snapshot testing", "upload Apple snapshots to Sentry", "... | instalada (adaptada) |
 
-## Ratio - 10 skills
+## Ratio - 11 skills
 
 **Categoria:** Conhecimento interno Ratio | **Origem:** (propria - Ratio Ecossystem) | **Licenca:** Interna | **Compatibilidade:** nativa (propria) | **Dependencias:** Nenhuma
 
@@ -251,6 +253,7 @@ Total: 181 skills. (178 em 2026-12-21; +3 adicionadas manualmente em 2026-12-22:
 | `ratio-release` | Use when preparing a release, deploy or merge in a Ratio project - the verification gates, environment variable checks and deployment discipline for the ecosys... | instalada |
 | `ratio-security` | Use when reviewing or writing code that handles auth, sessions, tenants, RLS, secrets or user data in the Ratio ecosystem - the security posture and non-negotiable rul... | instalada |
 | `ratio-testing` | Use when writing or running tests in a Ratio project - the testing stack and strategy across the ecosystem (vitest unit, Playwright E2E, SSO and tenant-isolati... | instalada |
+| `ratio-sso-troubleshooting` | Use when a Norte Conta (Ratio SSO) login fails in a Ratio product - HTTP 500 with an empty body on /auth/norte/start or the callback, redirects to... | instalada |
 
 ## Mobile Agent Testers - 1 skill
 
@@ -275,6 +278,126 @@ Total: 181 skills. (178 em 2026-12-21; +3 adicionadas manualmente em 2026-12-22:
 | Skill | Descricao | Situacao |
 |---|---|---|
 | `flutter-build-responsive-layout` | Use `LayoutBuilder`, `MediaQuery`, or `Expanded/Flexible` to create a layout that adapts to different screen sizes (mobile, tablet, desktop) | instalada |
+
+## actionbook/rust-skills - 38 skills
+
+**Categoria:** Rust / engenharia | **Origem:** github.com/actionbook/rust-skills | **Licenca:** ver cabecalho de cada skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `coding-guidelines` | "Use when asking about Rust code style or best practices. Keywords: naming, formatting, comment, clippy, rustfmt, lint, code style, best practice,... | instalada |
+| `core-actionbook` | "Internal support skill for actionbook MCP selectors used by Rust documentation research workflows. Use only when another rust-skills workflow expl... | instalada |
+| `core-agent-browser` | "Internal support skill for agent-browser CLI workflows used by rust-learner, docs-researcher, and crate-researcher. Use only when browser automati... | instalada |
+| `core-dynamic-skills` | "Internal command support for dynamic Rust crate skill management. Use only when explicitly invoked by /sync-crate-skills, /clean-crate-skills, or... | instalada |
+| `core-fix-skill-docs` | "Internal maintenance support for checking and fixing generated Rust skill documentation references. Use only when explicitly invoked by /fix-skill... | instalada |
+| `domain-cli` | "Use when building CLI tools. Keywords: CLI, command line, terminal, clap, structopt, argument parsing, subcommand, interactive, TUI, ratatui, cros... | instalada |
+| `domain-cloud-native` | "Use when building cloud-native apps. Keywords: kubernetes, k8s, docker, container, grpc, tonic, microservice, service mesh, observability, tracing... | instalada |
+| `domain-embedded` | "Use when developing embedded/no_std Rust. Keywords: embedded, no_std, microcontroller, MCU, ARM, RISC-V, bare metal, firmware, HAL, PAC, RTIC, emb... | instalada |
+| `domain-fintech` | "Use when building fintech apps. Keywords: fintech, trading, decimal, currency, financial, money, transaction, ledger, payment, exchange rate, prec... | instalada |
+| `domain-iot` | "Use when building IoT apps. Keywords: IoT, Internet of Things, sensor, MQTT, device, edge computing, telemetry, actuator, smart home, gateway, pro... | instalada |
+| `domain-ml` | "Use when building ML/AI apps in Rust. Keywords: machine learning, ML, AI, tensor, model, inference, neural network, deep learning, training, predi... | instalada |
+| `domain-web` | "Use when building web services. Keywords: web server, HTTP, REST API, GraphQL, WebSocket, axum, actix, warp, rocket, tower, hyper, reqwest, middle... | instalada |
+| `m01-ownership` | "CRITICAL: Use for ownership/borrow/lifetime issues. Triggers: E0382, E0597, E0506, E0507, E0515, E0716, E0106, value moved, borrowed value does no... | instalada |
+| `m02-resource` | "CRITICAL: Use for smart pointers and resource management. Triggers: Box, Rc, Arc, Weak, RefCell, Cell, smart pointer, heap allocation, reference c... | instalada |
+| `m03-mutability` | "CRITICAL: Use for mutability issues. Triggers: E0596, E0499, E0502, cannot borrow as mutable, already borrowed as immutable, mut, &mut, interior m... | instalada |
+| `m04-zero-cost` | "CRITICAL: Use for generics, traits, zero-cost abstraction. Triggers: E0277, E0308, E0599, generic, trait, impl, dyn, where, monomorphization, stat... | instalada |
+| `m05-type-driven` | "CRITICAL: Use for type-driven design. Triggers: type state, PhantomData, newtype, marker trait, builder pattern, make invalid states unrepresentab... | instalada |
+| `m06-error-handling` | "CRITICAL: Use for error handling. Triggers: Result, Option, Error, ?, unwrap, expect, panic, anyhow, thiserror, when to panic vs return Result, cu... | instalada |
+| `m07-concurrency` | "CRITICAL: Use for concurrency/async. Triggers: E0277 Send Sync, cannot be sent between threads, thread, spawn, channel, mpsc, Mutex, RwLock, Atomi... | instalada |
+| `m09-domain` | "CRITICAL: Use for domain modeling. Triggers: domain model, DDD, domain-driven design, entity, value object, aggregate, repository pattern, busines... | instalada |
+| `m10-performance` | "CRITICAL: Use for performance optimization. Triggers: performance, optimization, benchmark, profiling, flamegraph, criterion, slow, fast, allocati... | instalada |
+| `m11-ecosystem` | "Use when integrating crates or ecosystem questions. Keywords: E0425, E0433, E0603, crate, cargo, dependency, feature flag, workspace, which crate... | instalada |
+| `m12-lifecycle` | "Use when designing resource lifecycles. Keywords: RAII, Drop, resource lifecycle, connection pool, lazy initialization, connection pool design, re... | instalada |
+| `m13-domain-error` | "Use when designing domain error handling. Keywords: domain error, error categorization, recovery strategy, retry, fallback, domain error hierarchy... | instalada |
+| `m14-mental-model` | "Use when learning Rust concepts. Keywords: mental model, how to think about ownership, understanding borrow checker, visualizing memory layout, an... | instalada |
+| `m15-anti-pattern` | "Use when reviewing code for anti-patterns. Keywords: anti-pattern, common mistake, pitfall, code smell, bad practice, code review, is this an anti... | instalada |
+| `meta-cognition-parallel` | "EXPERIMENTAL: Three-layer parallel meta-cognition analysis. Triggers on: /meta-parallel, 三层分析, parallel analysis, 并行元认知" | instalada |
+| `rust-call-graph` | "Visualize Rust function call graphs using LSP. Triggers on: /call-graph, call hierarchy, who calls, what calls, 调用图, 调用关系, 谁调用了, 调用了谁" | instalada |
+| `rust-code-navigator` | "Navigate Rust code using LSP. Triggers on: /navigate, go to definition, find references, where is defined, 跳转定义, 查找引用, 定义在哪, 谁用了这个" | instalada |
+| `rust-daily` | CRITICAL: Use for Rust news and daily/weekly/monthly reports. Triggers on: rust news, rust daily, rust weekly, TWIR, rust blog, Rust 日报, Rust 周报, R... | instalada |
+| `rust-deps-visualizer` | "Visualize Rust project dependencies as ASCII art. Triggers on: /deps-viz, dependency graph, show dependencies, visualize deps, 依赖图, 依赖可视化, 显示依赖" | instalada |
+| `rust-learner` | "Use when asking about Rust versions or crate info. Keywords: latest version, what's new, changelog, Rust 1.x, Rust release, stable, nightly, crate... | instalada |
+| `rust-refactor-helper` | "Safe Rust refactoring with LSP analysis. Triggers on: /refactor, rename symbol, move function, extract, 重构, 重命名, 提取函数, 安全重构" | instalada |
+| `rust-router` | CRITICAL: Use for ALL Rust questions including errors, design, and coding. HIGHEST PRIORITY for: 比较, 对比, compare, vs, versus, 区别, difference, 最佳实践,... | instalada |
+| `rust-skill-creator` | "Use when creating skills for Rust crates or std library documentation. Keywords: create rust skill, create crate skill, create std skill, 创建 rust... | instalada |
+| `rust-symbol-analyzer` | "Analyze Rust project structure using LSP symbols. Triggers on: /symbols, project structure, list structs, list traits, list functions, 符号分析, 项目结构,... | instalada |
+| `rust-trait-explorer` | "Explore Rust trait implementations using LSP. Triggers on: /trait-impl, find implementations, who implements, trait 实现, 谁实现了, 实现了哪些trait" | instalada |
+| `unsafe-checker` | "CRITICAL: Use for unsafe Rust code review and FFI. Triggers on: unsafe, raw pointer, FFI, extern, transmute, *mut, *const, union, #[repr(C)], libc... | instalada |
+
+## gregorycarnegie/egui-agent-skills - 6 skills
+
+**Categoria:** Rust GUI (egui/eframe) | **Origem:** github.com/gregorycarnegie/egui-agent-skills | **Licenca:** ver cabecalho de cada skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `eframe-project` | Creates or changes an eframe (egui) application project: Cargo.toml dependencies and features, wgpu or glow renderer, main.rs and the App struct, p... | instalada |
+| `egui` | Applies egui and eframe best practices when writing, fixing, refactoring, or debugging Rust GUI code that uses egui. Corrects APIs removed or renam... | instalada |
+| `egui-kittest` | Writes and runs egui_kittest UI tests for egui and eframe code. Use for "test this widget", "write a UI test", "kittest", "snapshot test", "update... | instalada |
+| `egui-profiler` | Investigates egui and eframe performance problems: "the UI is laggy", "high CPU when idle", "frames drop", "scrolling stutters", or requests to pro... | instalada |
+| `egui-review` | Reviews egui and eframe Rust code when the user asks to review, check, audit, or look over GUI code, or before committing UI changes. Runs cargo cl... | instalada |
+| `egui-ui-design` | Designs and reviews what users see in egui and eframe apps. Use whenever adding or changing a screen, dialog, confirmation, form, button, error mes... | instalada |
+
+## nledford/engineering-review-board - 7 skills
+
+**Categoria:** Revisão de engenharia | **Origem:** github.com/nledford/engineering-review-board | **Licenca:** ver cabecalho de cada skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `performance-review` | Review performance and scalability using workload, baseline, profiling, query-plan, rendering, concurrency, and resource evidence. Use for bottlene... | instalada |
+| `rust-antipatterns` | Rust anti-pattern detection and correction guidance. Use when reviewing or refactoring Rust code for generated-code smells, borrow-checker workarou... | instalada |
+| `rust-code-review` | Review Rust code with Rust-specific rigor. Use with code-review when changes touch Rust ownership, lifetimes, traits, error contracts, crate bounda... | instalada |
+| `rust-desktop-gui` | Native Rust desktop GUI guidance. Use when building, changing, testing, debugging, or packaging Windows, macOS, or Linux desktop applications with... | instalada |
+| `rust-engineering` | Core Rust engineering guidance. Use when adding or changing Rust crates, modules, public APIs, domain logic, ownership and lifetime structure, trai... | instalada |
+| `rust-testing-quality` | Rust testing and quality-gate guidance. Use when writing, updating, running, filtering, or reporting Rust unit, integration, end-to-end, property-s... | instalada |
+| `systematic-debugging` | Evidence-driven debugging for active bugs, failing tests, runtime exceptions, flaky behavior, performance regressions, build/lint/type/compile fail... | instalada |
+
+## kerryhatcher/rusty-dev - 1 skills
+
+**Categoria:** Rust / desenvolvimento | **Origem:** github.com/kerryhatcher/rusty-dev | **Licenca:** ver cabecalho de cada skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `rust-dev` | Production Rust project setup, code quality, testing, MSRV, supply-chain security, CI/CD, and release automation using Rust Edition 2024. Use when... | instalada |
+
+## apollographql/skills - 1 skill
+
+**Categoria:** Rust / boas praticas | **Origem:** github.com/apollographql/skills | **Licenca:** ver cabecalho da skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `rust-best-practices` | Guide for writing idiomatic Rust code based on Apollo GraphQL's best practices handbook. Use this skill when: (1) writing new Rust code or function... | instalada |
+
+## wshobson/agents - 1 skill
+
+**Categoria:** Rust async (Tokio) | **Origem:** github.com/wshobson/agents | **Licenca:** ver cabecalho da skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `rust-async-patterns` | Master Rust async programming with Tokio, async traits, error handling, and concurrent patterns. Use when building async Rust applications, impleme... | instalada |
+
+## affaan-m/ecc - 1 skill
+
+**Categoria:** Rust / testes | **Origem:** github.com/affaan-m/ecc | **Licenca:** ver cabecalho da skill | **Compatibilidade:** nativa | **Dependencias:** Rust toolchain (cargo)
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `rust-testing` | Rust testing patterns including unit tests, integration tests, async testing, property-based testing, mocking, and coverage. Follows TDD methodolog... | instalada |
+
+## addyosmani/web-quality-skills - 1 skill
+
+**Categoria:** Acessibilidade web (WCAG 2.2) | **Origem:** github.com/addyosmani/web-quality-skills | **Licenca:** ver cabecalho da skill | **Compatibilidade:** nativa | **Dependencias:** Navegador / HTML
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `accessibility` | Audit and improve web accessibility following WCAG 2.2 guidelines. Use when asked to "improve accessibility", "a11y audit", "WCAG compliance", "scr... | instalada |
+
+## ceorkm/mobile-app-ui-design - 1 skill
+
+**Categoria:** UI/UX mobile | **Origem:** github.com/ceorkm/mobile-app-ui-design | **Licenca:** ver cabecalho da skill | **Compatibilidade:** nativa | **Dependencias:** Nenhuma
+
+| Skill | Descricao | Situacao |
+|---|---|---|
+| `mobile-app-ui-design` | Design high-quality mobile app UI/UX screens, flows, and components. Use this skill whenever the user asks to design a mobile app screen, create ap... | instalada |
 
 ---
 

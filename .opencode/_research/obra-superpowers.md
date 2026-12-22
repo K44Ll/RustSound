@@ -252,7 +252,7 @@ instalar como skill separada.
 
 1. **Deixar o plugin ser a única fonte de registro.** Manter o clone em local fora de
    `skills.paths` (por exemplo, `D:\projects\NorteEco\.opencode\_research\vendor\obra-superpowers\`
-   ou o temp já usado) e não copiar `SKILL.md` para `.opencode/skills`.
+   ou o temp já usado) e não copiar `SKILL.md` para `.agents/skills`.
 2. **Fixar a versão no `opencode.json`** (ex.: `superpowers@git+https://github.com/obra/superpowers.git#v7.1.0`)
    para que a biblioteca local e o plugin instalado correspondam ao mesmo commit/tag.
 3. **Atualizar o clone de referência periodicamente** (`git fetch --depth 1` / re-clone) e comparar

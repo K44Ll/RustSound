@@ -89,16 +89,16 @@ Aspectos relevantes:
 O próprio projeto lista o **OpenCode como agente suportado** (`-a opencode`) e o coloca no grupo "universal":
 
 - Caminho de projeto: `.agents/skills/`; global: `~/.agents/skills/`.
-- Caminhos legados reconhecidos: `.opencode/skills/` e `~/.config/opencode/skills/` (este workspace usa `.opencode/skills` como diretório centralizado).
+- Caminhos legados reconhecidos: `.agents/skills/` e `~/.config/opencode/skills/` (este workspace usa `.agents/skills` como diretório centralizado).
 - Matriz de recursos (docs/agents.md) para OpenCode: **skills básicas = sim**; **`allowed-tools` = sim**; **`context: fork` = não**; **hooks = não**.
 
-**`find-skills`:** compatível com OpenCode sem reescrita estrutural. O formato de frontmatter é o aceito pela ferramenta nativa `skill`; o corpo usa apenas shell (`npx skills ...`) e consulta web (skills.sh), mapeáveis para `shell` e `webfetch`/`websearch` do OpenCode. Não usa Task/TodoWrite/slash commands/hooks. Adaptações recomendadas: (1) sempre passar uma query ao `skills find` (o picker interativo sem query pressupõe TTY); (2) direcionar instalações para o local centralizado deste projeto (`.opencode/skills`), sem `-g` e sem `-y`; (3) manter a exigência de confirmação explícita do usuário antes de instalar.
+**`find-skills`:** compatível com OpenCode sem reescrita estrutural. O formato de frontmatter é o aceito pela ferramenta nativa `skill`; o corpo usa apenas shell (`npx skills ...`) e consulta web (skills.sh), mapeáveis para `shell` e `webfetch`/`websearch` do OpenCode. Não usa Task/TodoWrite/slash commands/hooks. Adaptações recomendadas: (1) sempre passar uma query ao `skills find` (o picker interativo sem query pressupõe TTY); (2) direcionar instalações para o local centralizado deste projeto (`.agents/skills`), sem `-g` e sem `-y`; (3) manter a exigência de confirmação explícita do usuário antes de instalar.
 
 **`pr-labeling` e `triage`:** incompatíveis com OpenCode como skills. Dependem de ferramentas proprietárias do workflow Factory (`read_pull_request`, `add_label`, `comment`, `search_repository_issues`, `read_issue`, `list_workflow_runs`, `list_run_jobs`, `read_job_log`) que não existem no OpenCode. Só fariam sentido reescritas com `gh` CLI (via `shell`) dentro de um workflow de CI, e ainda assim são específicas do repositório vercel-labs/skills.
 
 ## Funcionalidades específicas de Claude Code/Codex/outros agentes
 
-- **Diretórios por agente:** Claude Code usa `.claude/skills/` e `~/.claude/skills/` (respeitando `CLAUDE_CONFIG_DIR`); Codex usa `.agents/skills/` canônico com legado `.codex/skills/` e `CODEX_HOME`; OpenCode usa `.agents/skills/` com legado `.opencode/skills/`; Eve usa `agent/skills/`.
+- **Diretórios por agente:** Claude Code usa `.claude/skills/` e `~/.claude/skills/` (respeitando `CLAUDE_CONFIG_DIR`); Codex usa `.agents/skills/` canônico com legado `.codex/skills/` e `CODEX_HOME`; OpenCode usa `.agents/skills/` com legado `.agents/skills/`; Eve usa `agent/skills/`.
 - **`context: fork`:** suportado somente pelo Claude Code.
 - **Hooks:** suportados apenas por Claude Code, Cline, CodeBuddy e Kiro CLI, segundo a matriz do projeto.
 - **Plugin marketplace do Claude Code:** o CLI lê `.claude-plugin/marketplace.json` e `.claude-plugin/plugin.json`.

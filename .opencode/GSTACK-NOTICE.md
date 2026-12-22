@@ -1,6 +1,6 @@
 # gstack attribution
 
-Parts of the skills in `.opencode/skills` were adapted from **garrytan/gstack**
+Parts of the skills in `.agents/skills` were adapted from **garrytan/gstack**
 (https://github.com/garrytan/gstack), commit `fab7520ebf22c2d5fac7dbe51363b72f4098b49c`
 (VERSION 1.113.1.0), under the MIT License.
 

@@ -1,6 +1,6 @@
 # DUPLICATES-REPORT - Skills RatioEcossystem
 
-Data: 2026-12-21. Biblioteca: `.opencode/skills` (178 skills).
+Data: 2026-12-21. Biblioteca: `.agents/skills` (178 skills).
 
 ## Método
 
@@ -14,7 +14,7 @@ Data: 2026-12-21. Biblioteca: `.opencode/skills` (178 skills).
 |---|---|---|
 | `retro` | pm-skills (instalada antes) e mattpocock/skills | Mantida apenas a cópia já existente (pm-skills); a do mattpocock não foi instalada. |
 | `find-skills` | Já instalada globalmente em `C:\Users\Dell\.agents\skills` | Não instalada na biblioteca local - sem cópia dupla. |
-| Superpowers (15 skills) | Plugin global oficial do OpenCode | Não copiadas para `.opencode/skills` - mantidas via plugin. |
+| Superpowers (15 skills) | Plugin global oficial do OpenCode | Não copiadas para `.agents/skills` - mantidas via plugin. |
 
 Nenhum arquivo preexistente foi removido ou sobrescrito durante as instalações (checagem de existência antes de cada cópia).
 

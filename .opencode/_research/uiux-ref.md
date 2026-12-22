@@ -91,7 +91,7 @@ Caminho base: `.claude/skills/` (o instalador também publica via `.agents/plugi
 
 | Capacidade do harness | Situação |
 |---|---|
-| Skill nativa (`skill` tool) | **Sim.** SKILL.md com frontmatter YAML; `skill.json` lista `opencode`; há template dedicado `templates/platforms/opencode.json` que instala em `.opencode/skills/design/ui-ux-pro-max` |
+| Skill nativa (`skill` tool) | **Sim.** SKILL.md com frontmatter YAML; `skill.json` lista `opencode`; há template dedicado `templates/platforms/opencode.json` que instala em `.agents/skills/design/ui-ux-pro-max` |
 | Instalação oficial | `uipro init --ai opencode` (README, linha 301); também `uipro init --ai universal` grava em `.agents/skills/` |
 | `subagent` general/explore | Não requer |
 | `todowrite` | Não requer |
@@ -121,6 +121,6 @@ Veredito de compatibilidade: **alta**. É uma skill de instruções + scripts Py
 ## Recomendação
 
 1. Se o objetivo for a coleção UI/UX: usar `nextlevelbuilder/ui-ux-pro-max-skill`, skill `ui-ux-pro-max` (MIT, offline, Python stdlib, suporte nativo a OpenCode). É a identificação mais provável e bem evidenciada.
-2. Instalar **apenas a skill `ui-ux-pro-max`** em `.opencode/skills/` (ou `.agents/skills/` universal), e não o repositório inteiro: as outras 6 skills são de design/branding/slides, somam vários MB e algumas dependem de geração de imagem externa.
+2. Instalar **apenas a skill `ui-ux-pro-max`** em `.agents/skills/` (ou `.agents/skills/` universal), e não o repositório inteiro: as outras 6 skills são de design/branding/slides, somam vários MB e algumas dependem de geração de imagem externa.
 3. Confirmar com o usuário antes de instalar em `D:\projects\NorteEco\.opencode\skills` (nada foi instalado nesta pesquisa).
 4. Se o usuário quis dizer outra coleção, pedir a URL ou um trecho da mensagem original; os candidatos `plugin87/ux-ui-agent-skills` e `Kaivian/ui-ux-agent-skills` são as alternativas reais mais próximas.

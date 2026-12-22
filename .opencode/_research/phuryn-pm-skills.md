@@ -6,7 +6,7 @@
 - **Commit inspecionado**: `9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef` em **2026-11-08 23:45:25 +0100** (clone raso; só o último commit disponível)
 - **Versão do marketplace**: 2.3.0 (`.claude-plugin/marketplace.json`)
 - **Clone local**: `C:\Users\Dell\AppData\Local\Temp\opencode\skills-research\phuryn-pm-skills`
-- **Resumo**: 72 skills + 42 comandos em 9 plugins. Skills em markdown puro (frontmatter mínimo: `name` + `description`), voltadas a Product Management. O próprio README documenta uso com OpenCode ("copy skill folders to `.opencode/skills/`", apenas skills).
+- **Resumo**: 72 skills + 42 comandos em 9 plugins. Skills em markdown puro (frontmatter mínimo: `name` + `description`), voltadas a Product Management. O próprio README documenta uso com OpenCode ("copy skill folders to `.agents/skills/`", apenas skills).
 
 ## Estrutura do repositório
 
@@ -199,7 +199,7 @@ A pergunta pergunta quem eu sou e qual é o meu nome; respondo com isso. Ela nã
 
 1. **Placeholders de argumento**: `$ARGUMENTS` aparece em ~50 skills e variáveis nomeadas (`$PRODUCT`, `$FEATURE`, `$DESIGN`, `$ASSUMPTIONS`, `$USER_STORY`, `$CONTEXT`, `$ROWS`, `$COLUMNS`, `$FORMAT`, `$CONSTRAINTS`, `$DATASET_TYPE`, `$RESUME`, `$JOB_POSTING`, `$OBJECTIVE`, `$TEXT`, `$COMPANY_ONE_NAME`, `$JURISDICTION`, `$INFORMATION_TYPES`, `$PRODUCT_NAME`, `$CONTACT_EMAIL`…) em user-stories, job-stories, wwas, test-scenarios, dummy-dataset, review-resume, grammar-check, draft-nda, privacy-policy. O Claude Code substitui isso nos comandos; a skill tool do OpenCode recebe apenas o id, sem argumentos. Correção simples: trocar por "o contexto fornecido pelo usuário" ou uma instrução de perguntar o que faltar.
 2. **Comandos slash**: 42 arquivos com `argument-hint`, dependentes do modelo de plugins do Claude/Cowork. Para manter os workflows, portar para comandos do OpenCode (que suportam `$ARGUMENTS`) ou fundir no corpo das skills.
-3. **Instalação**: `claude plugin marketplace add`, `codex plugin marketplace add`, `/plugin-name:skill-name` não existem no OpenCode; o caminho é copiar as pastas para `.opencode/skills/` (o README confirma).
+3. **Instalação**: `claude plugin marketplace add`, `codex plugin marketplace add`, `/plugin-name:skill-name` não existem no OpenCode; o caminho é copiar as pastas para `.agents/skills/` (o README confirma).
 4. **AskOne MCP** (live-qa, live-polls): instruções `claude mcp add ...` são específicas de Claude Code; no OpenCode o MCP é configurado na config do OpenCode. Sem o MCP, as skills continuam úteis como método, mas as seções "Running it with an agent" não se aplicam.
 5. **Busca web**: onde o texto diz "use web search", o OpenCode só executa se as ferramentas `websearch`/`webfetch` estiverem disponíveis no ambiente (neste: sim).
 6. **Modo cross-model do strategy-red-team**: cita Codex/Gemini como "outro modelo alcançável"; no OpenCode poderia ser um subagent com outro modelo, mas é opcional e não bloqueia nada.

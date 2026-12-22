@@ -438,7 +438,7 @@ Três convenções quebram ao copiar skills isoladas:
    do host Claude; precisam ser substituídas por caminhos reais.
 3. Referências `../../` (schemas, scripts, agentes, workflows) em **20 skills** (patching-bugs, regression-hunt,
    zeroize-audit, dimensional-analysis, c-review, code-improver, yara, slicing). Se a skill for copiada sozinha
-   para `.opencode/skills/<nome>/`, esses links apontam para fora do pacote e quebram. Opções: copiar o plugin
+   para `.agents/skills/<nome>/`, esses links apontam para fora do pacote e quebram. Opções: copiar o plugin
    inteiro preservando a árvore, ou reescrever os links.
 
 ### 3.4 Componentes que não são skills
