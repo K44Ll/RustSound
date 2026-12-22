@@ -62,13 +62,13 @@ fn main() -> eframe::Result {
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([960.0, 640.0])
         .with_title("RustSound");
-    let viewport = match eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")) {
-        Ok(icon) => viewport.with_icon(icon),
-        Err(_) => {
+    let viewport =
+        if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")) {
+            viewport.with_icon(icon)
+        } else {
             tracing::warn!("ícone da janela indisponível");
             viewport
-        }
-    };
+        };
     let options = eframe::NativeOptions {
         viewport,
         ..Default::default()
