@@ -25,3 +25,6 @@ rustc-ice-*.txt
 
 # yt-dlp baixado por scripts/fetch-ytdlp.*
 bin/
+
+# Artefatos locais de build/release
+dist/

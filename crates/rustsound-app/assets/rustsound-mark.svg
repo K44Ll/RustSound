@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- RustSound "O Diapasón" - grid 32, margem 4, eixo x=16.
+       haste esquerda mais longa: leitura secundaria de R acima de 32px.
+       ponte = unico acento clay; sem detalhe abaixo de 2u. -->
+  <rect width="32" height="32" fill="#f5f1e8"/>
+  <path fill="#141413" d="M7 4h6v13H7z"/>
+  <path fill="#141413" d="M19 6h6v11h-6z"/>
+  <path fill="#b05a3f" d="M7 17h18v4H7z"/>
+  <path fill="#141413" d="M13 21h6v7h-6z"/>
+</svg>
