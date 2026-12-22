@@ -268,64 +268,7 @@ impl RustSoundApp {
         ui.add_space(8.0);
     }
 
-    fn transport(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let play_label = if self.playing {
-                "⏸ Pausar"
-            } else {
-                "▶ Tocar"
-            };
-            if ui
-                .add_enabled(self.now_playing.is_some(), egui::Button::new(play_label))
-                .clicked()
-            {
-                if self.playing {
-                    self.audio.pause();
-                    self.playing = false;
-                } else if self.audio.is_finished() {
-                    // Nothing is loaded (fresh start or restored session):
-                    // prepare the selected track instead of resuming silence.
-                    if let Some(track) = self.now_playing.clone() {
-                        self.play(track);
-                    }
-                } else {
-                    self.audio.resume();
-                    self.playing = true;
-                }
-            }
-            if ui.button("⏹ Parar").clicked() {
-                self.audio.stop();
-                self.playing = false;
-                self.preparing = false;
-                self.now_playing = None;
-            }
-            if !self.preparing
-                && ui
-                    .add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"))
-                    .clicked()
-                && let Some(next) = self.queue.advance().cloned()
-            {
-                self.play(next);
-            }
-            ui.add_space(12.0);
-            if let Some(track) = &self.now_playing {
-                ui.add(egui::Label::new(format!("{} — {}", track.title, track.artist)).truncate());
-            } else {
-                ui.label("Nada tocando");
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let slider =
-                    ui.add(egui::Slider::new(&mut self.volume, 0.0..=1.0).show_value(false));
-                if slider.changed() {
-                    self.audio.set_volume(self.volume);
-                }
-                let label = ui.label("Volume");
-                slider.labelled_by(label.id);
-            });
-        });
-        ui.add_space(6.0);
-    }
+
 }
 
 impl eframe::App for RustSoundApp {
@@ -349,7 +292,7 @@ impl eframe::App for RustSoundApp {
         }
 
         egui::Panel::top("top_bar").show(ui, |ui| self.top_bar(ui));
-        egui::Panel::bottom("transport").show(ui, |ui| self.transport(ui));
+        egui::Panel::bottom("transport").show(ui, |ui| views::player::transport(self, ui));
         egui::Panel::left("playlists")
             .resizable(true)
             .default_size(220.0)
