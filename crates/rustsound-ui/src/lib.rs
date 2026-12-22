@@ -12,6 +12,10 @@ use std::{
 use eframe::egui;
 use rustsound_core::{AudioControl, Command, DEFAULT_VOLUME, Event, PlaylistSummary, Queue, Track};
 
+pub mod theme;
+
+pub use theme::ThemeKind;
+
 /// Placeholder used when no audio device is available (CI, headless machines).
 pub struct UnavailableAudio {
     reason: String,
@@ -58,7 +62,8 @@ pub struct RustSoundApp {
     playlists: Vec<PlaylistSummary>,
     selected_playlist: Option<i64>,
     preparing: bool,
-    style_applied: bool,
+    theme: ThemeKind,
+    applied_theme: Option<ThemeKind>,
     selected_track: Option<usize>,
     scroll_target: Option<usize>,
     text_focus: bool,
@@ -88,7 +93,8 @@ impl RustSoundApp {
             playlists: Vec::new(),
             selected_playlist: None,
             preparing: false,
-            style_applied: false,
+            theme: ThemeKind::default(),
+            applied_theme: None,
             selected_track: None,
             scroll_target: None,
             text_focus: false,
@@ -247,8 +253,10 @@ impl RustSoundApp {
             ui.heading("RustSound");
             ui.add_space(16.0);
             let label = ui.label("Buscar no YouTube");
-            // The label already consumed part of the row: measure after it.
-            let field_width = (ui.available_width() - 90.0).max(120.0);
+            // The label and the trailing controls already consumed part of the
+            // row: measure after them so the field never pushes the theme
+            // selector out of the window.
+            let field_width = (ui.available_width() - 190.0).max(120.0);
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.query)
                     .hint_text("Artista, música…")
@@ -264,6 +272,16 @@ impl RustSoundApp {
             if ui.button("Buscar").clicked() {
                 self.start_search();
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                egui::ComboBox::from_id_salt("theme")
+                    .selected_text(self.theme.label())
+                    .width(96.0)
+                    .show_ui(ui, |ui| {
+                        for kind in ThemeKind::ALL {
+                            ui.selectable_value(&mut self.theme, kind, kind.label());
+                        }
+                    });
+            });
         });
         ui.add_space(8.0);
     }
@@ -524,85 +542,13 @@ impl RustSoundApp {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)] // masked to 8 bits per channel
-const fn rgb(hex: u32) -> egui::Color32 {
-    egui::Color32::from_rgb(
-        ((hex >> 16) & 0xFF) as u8,
-        ((hex >> 8) & 0xFF) as u8,
-        (hex & 0xFF) as u8,
-    )
-}
-
-fn apply_spacing(style: &mut egui::Style) {
-    // Comfortable desktop density: egui's default target is ~20 px, below the
-    // 24/32 minimum in the design system.
-    style.spacing.interact_size.y = 28.0;
-    style.spacing.button_padding = egui::vec2(8.0, 4.0);
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    // The default side resize handle is ~3 px; widen the grab area without
-    // changing the visual divider.
-    style.interaction.resize_grab_radius_side = 8.0;
-    style.text_styles = [
-        (egui::TextStyle::Body, egui::FontId::proportional(14.0)),
-        (egui::TextStyle::Button, egui::FontId::proportional(14.0)),
-        (egui::TextStyle::Small, egui::FontId::proportional(12.0)),
-        (egui::TextStyle::Heading, egui::FontId::proportional(20.0)),
-        (egui::TextStyle::Monospace, egui::FontId::monospace(13.0)),
-    ]
-    .into();
-}
-
-#[allow(clippy::unreadable_literal)] // palette hex values
-fn apply_palette(style: &mut egui::Style, dark: bool) {
-    let visuals = &mut style.visuals;
-    let (panel, raised, extreme, text, text2, accent, selection) = if dark {
-        (
-            0x1B1815, 0x25211D, 0x12100E, 0xF5F0E8, 0xC4BBAF, 0xF2A65A, 0x33271B,
-        )
-    } else {
-        (
-            0xFFFDF8, 0xFFFFFF, 0xF5F1E9, 0x1E1A16, 0x4E463E, 0x9C3F12, 0xF3E1D2,
-        )
-    };
-    visuals.panel_fill = rgb(panel);
-    visuals.window_fill = rgb(raised);
-    visuals.extreme_bg_color = rgb(extreme);
-    visuals.faint_bg_color = rgb(raised);
-    visuals.selection.bg_fill = rgb(selection);
-    visuals.selection.stroke = egui::Stroke::new(1.0, rgb(accent));
-    visuals.hyperlink_color = rgb(accent);
-    visuals.error_fg_color = if dark { rgb(0xFF8075) } else { rgb(0xB3261E) };
-    visuals.warn_fg_color = if dark { rgb(0xF2C14E) } else { rgb(0x7A4D00) };
-    visuals.widgets.noninteractive.fg_stroke.color = rgb(text);
-    visuals.widgets.inactive.fg_stroke.color = rgb(text2);
-    visuals.widgets.hovered.fg_stroke.color = rgb(text);
-    visuals.widgets.active.fg_stroke.color = rgb(text);
-    visuals.widgets.noninteractive.weak_bg_fill = rgb(panel);
-    visuals.widgets.inactive.weak_bg_fill = rgb(raised);
-    visuals.widgets.hovered.weak_bg_fill = if dark { rgb(0x2E2924) } else { rgb(0xF3E1D2) };
-    visuals.widgets.active.weak_bg_fill = rgb(selection);
-    visuals.widgets.inactive.bg_fill = rgb(raised);
-    visuals.widgets.hovered.bg_fill = if dark { rgb(0x2E2924) } else { rgb(0xF3E1D2) };
-    visuals.widgets.active.bg_fill = rgb(selection);
-    // Borders/separators need their own token: the selection fill is nearly
-    // invisible against the panel (1.2:1).
-    visuals.widgets.noninteractive.bg_stroke =
-        egui::Stroke::new(1.0, if dark { rgb(0x7F756B) } else { rgb(0x857A6D) });
-}
-
 impl eframe::App for RustSoundApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.drain_events();
 
-        if !self.style_applied {
-            let ctx = ui.ctx().clone();
-            for theme in [egui::Theme::Dark, egui::Theme::Light] {
-                let mut style = (*ctx.style_of(theme)).clone();
-                apply_spacing(&mut style);
-                apply_palette(&mut style, theme == egui::Theme::Dark);
-                ctx.set_style_of(theme, style);
-            }
-            self.style_applied = true;
+        if self.applied_theme != Some(self.theme) {
+            self.theme.apply(ui.ctx());
+            self.applied_theme = Some(self.theme);
         }
 
         let busy = self.pending > 0;
