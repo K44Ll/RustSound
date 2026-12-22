@@ -248,27 +248,260 @@ impl RustSoundApp {
         }
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
+    fn playlist_panel(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
+        ui.heading("Playlists");
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.heading("RustSound");
-            ui.add_space(16.0);
-            views::library::search_bar(self, ui);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::ComboBox::from_id_salt("theme")
-                    .selected_text(self.theme.label())
-                    .width(96.0)
-                    .show_ui(ui, |ui| {
-                        for kind in ThemeKind::ALL {
-                            ui.selectable_value(&mut self.theme, kind, kind.label());
-                        }
-                    });
-            });
+            let name_field = ui.add(
+                egui::TextEdit::singleline(&mut self.new_playlist_name)
+                    .hint_text("Nome")
+                    .desired_width(100.0),
+            );
+            self.text_focus |= name_field.has_focus();
+            let submitted =
+                name_field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if submitted {
+                // The same Enter must not reach the track list.
+                self.enter_consumed = true;
+            }
+            if ui.button("Nova playlist").clicked() || submitted {
+                let name = self.new_playlist_name.trim().to_owned();
+                if !name.is_empty() {
+                    self.send(Command::CreatePlaylist { name });
+                    self.new_playlist_name.clear();
+                }
+            }
         });
-        ui.add_space(8.0);
+        ui.separator();
+
+        let list_height = (ui.available_height() - 96.0).max(80.0);
+        let mut clicked = None;
+        egui::ScrollArea::vertical()
+            .max_height(list_height)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if self.playlists.is_empty() {
+                    ui.label(egui::RichText::new("Nenhuma playlist ainda.").weak());
+                }
+                for playlist in &self.playlists {
+                    let label = format!("{} ({})", playlist.name, playlist.track_count);
+                    let response =
+                        ui.selectable_label(self.selected_playlist == Some(playlist.id), label);
+                    // egui does not scroll focused widgets into view by itself.
+                    if response.has_focus() {
+                        ui.scroll_to_rect(response.rect, None);
+                    }
+                    if response.clicked() {
+                        clicked = Some(playlist.id);
+                    }
+                }
+            });
+        if let Some(id) = clicked {
+            self.selected_playlist = Some(id);
+        }
+
+        ui.separator();
+        let has_selection = self.selected_playlist.is_some();
+        let current_track = self
+            .now_playing
+            .clone()
+            .or_else(|| self.queue.current().cloned());
+        if ui
+            .add_enabled(
+                has_selection && current_track.is_some(),
+                egui::Button::new("Adicionar atual"),
+            )
+            .clicked()
+            && let (Some(playlist_id), Some(track)) = (self.selected_playlist, current_track)
+        {
+            self.send(Command::AddToPlaylist {
+                playlist_id,
+                video_id: track.video_id,
+            });
+        }
+        if ui
+            .add_enabled(has_selection, egui::Button::new("▶ Tocar playlist"))
+            .clicked()
+            && let Some(playlist_id) = self.selected_playlist
+        {
+            self.send(Command::PlayPlaylist { playlist_id });
+        }
     }
 
+    fn transport(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let play_label = if self.playing {
+                "⏸ Pausar"
+            } else {
+                "▶ Tocar"
+            };
+            if ui
+                .add_enabled(self.now_playing.is_some(), egui::Button::new(play_label))
+                .clicked()
+            {
+                if self.playing {
+                    self.audio.pause();
+                    self.playing = false;
+                } else if self.audio.is_finished() {
+                    // Nothing is loaded (fresh start or restored session):
+                    // prepare the selected track instead of resuming silence.
+                    if let Some(track) = self.now_playing.clone() {
+                        self.play(track);
+                    }
+                } else {
+                    self.audio.resume();
+                    self.playing = true;
+                }
+            }
+            if ui.button("⏹ Parar").clicked() {
+                self.audio.stop();
+                self.playing = false;
+                self.preparing = false;
+                self.now_playing = None;
+            }
+            if !self.preparing
+                && ui
+                    .add_enabled(!self.queue.is_empty(), egui::Button::new("⏭ Próxima"))
+                    .clicked()
+                && let Some(next) = self.queue.advance().cloned()
+            {
+                self.play(next);
+            }
+            ui.add_space(12.0);
+            if let Some(track) = &self.now_playing {
+                ui.add(egui::Label::new(format!("{} — {}", track.title, track.artist)).truncate());
+            } else {
+                ui.label("Nada tocando");
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let slider =
+                    ui.add(egui::Slider::new(&mut self.volume, 0.0..=1.0).show_value(false));
+                if slider.changed() {
+                    self.audio.set_volume(self.volume);
+                }
+                let label = ui.label("Volume");
+                slider.labelled_by(label.id);
+            });
+        });
+        ui.add_space(6.0);
+    }
 
+    fn track_list(&mut self, ui: &mut egui::Ui) {
+        if self.tracks.is_empty() {
+            // The status line already sits above the list; do not repeat it.
+            ui.centered_and_justified(|ui| {
+                ui.label(egui::RichText::new("Busque uma música ou abra uma playlist.").weak());
+            });
+            return;
+        }
+        let len = self.tracks.len();
+        ui.label(egui::RichText::new(format!("{len} faixa(s)")).weak());
+
+        // Keyboard navigation: arrows/Home/End move a selection, Enter plays.
+        // Suspended while a text field owns the keyboard, and Enter is ignored
+        // when the search field already consumed it in this frame.
+        // Never steal keys from a focused widget (button, slider, playlist row):
+        // egui already turns Enter into a synthetic click there.
+        let no_widget_focus = ui.ctx().memory(|memory| memory.focused().is_none());
+        if !self.text_focus {
+            let (up, down, home, end, enter) = ui.input(|input| {
+                (
+                    input.key_pressed(egui::Key::ArrowUp),
+                    input.key_pressed(egui::Key::ArrowDown),
+                    input.key_pressed(egui::Key::Home),
+                    input.key_pressed(egui::Key::End),
+                    input.key_pressed(egui::Key::Enter),
+                )
+            });
+            let had_selection = self.selected_track.is_some();
+            let mut selected = self.selected_track.unwrap_or(0).min(len - 1);
+            let moved = up || down || home || end;
+            if down && had_selection {
+                selected = (selected + 1).min(len - 1);
+            }
+            if up && had_selection {
+                selected = selected.saturating_sub(1);
+            }
+            if home {
+                selected = 0;
+            }
+            if end {
+                selected = len - 1;
+            }
+            if moved {
+                self.selected_track = Some(selected);
+                // Scroll even when the target row is not rendered yet.
+                self.scroll_target = Some(selected);
+            }
+            if enter
+                && no_widget_focus
+                && !self.enter_consumed
+                && let Some(track) = self.tracks.get(selected).cloned()
+            {
+                self.selected_track = Some(selected);
+                if !self.preparing {
+                    self.queue.select(selected);
+                    self.play(track);
+                }
+            }
+        }
+
+        let selected_index = self.selected_track;
+        let row_height = 40.0;
+        let mut clicked = None;
+        let mut scroll = egui::ScrollArea::vertical();
+        if let Some(target) = self.scroll_target.take() {
+            // `show_rows` advances by row height plus item spacing.
+            let row_step = row_height + ui.spacing().item_spacing.y;
+            #[allow(clippy::cast_precision_loss)]
+            let offset = (target as f32 * row_step - 120.0).max(0.0);
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
+        scroll.show_rows(ui, row_height, len, |ui, range| {
+            for index in range {
+                let track = &self.tracks[index];
+                let duration = track.duration_label().unwrap_or_default();
+                let label = format!("{}  ·  {}  ·  {}", track.title, track.artist, duration);
+                // Stable id per track: filtering/sorting must not move focus
+                // or widget state to another row.
+                let response = ui
+                    // The same video can legitimately appear twice in a queue.
+                    .push_id((track.video_id.as_str(), index), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.set_height(row_height);
+                            let row_rect = ui.max_rect();
+                            if selected_index == Some(index) {
+                                ui.painter().rect_filled(
+                                    row_rect,
+                                    0.0,
+                                    ui.visuals().selection.bg_fill,
+                                );
+                            }
+                            ui.add(egui::Label::new(label).truncate());
+                            // The whole row is the target, not just the text.
+                            ui.interact(row_rect, ui.scope_id().with("row"), egui::Sense::click())
+                        })
+                        .inner
+                    })
+                    .inner;
+                if response.clicked() {
+                    clicked = Some(index);
+                }
+            }
+        });
+        if let Some(index) = clicked {
+            self.selected_track = Some(index);
+            // Only move the queue cursor if playback will actually start.
+            if !self.preparing
+                && let Some(track) = self.tracks.get(index).cloned()
+            {
+                self.queue.select(index);
+                self.play(track);
+            }
+        }
+    }
 }
 
 impl eframe::App for RustSoundApp {
@@ -291,14 +524,16 @@ impl eframe::App for RustSoundApp {
             }
         }
 
-        egui::Panel::top("top_bar").show(ui, |ui| self.top_bar(ui));
+        egui::Panel::top("top_bar").show(ui, |ui| views::navigation::top_bar(self, ui));
         egui::Panel::bottom("transport").show(ui, |ui| views::player::transport(self, ui));
         egui::Panel::left("playlists")
             .resizable(true)
             .default_size(220.0)
             .min_size(180.0)
             .show(ui, |ui| views::library::playlist_panel(self, ui));
+        views::navigation::queue_panel(self, ui);
         egui::CentralPanel::default().show(ui, |ui| {
+            views::navigation::section_header(self, ui);
             views::library::library_panel(self, ui);
         });
         // One-frame ownership: set by the search/name fields, read by the list.
