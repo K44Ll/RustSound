@@ -22,33 +22,6 @@ const DURATION_WIDTH: f32 = 52.0;
 /// Minimum width the title/artist block keeps before the duration wins.
 const TITLE_MIN_WIDTH: f32 = 48.0;
 
-/// Search field and its submit action, as shown in the top bar.
-pub(crate) fn search_bar(app: &mut RustSoundApp, ui: &mut egui::Ui) {
-    let label = ui.label(
-        egui::RichText::new("Buscar no YouTube")
-            .small()
-            .color(app.theme.palette().muted),
-    );
-    // The label and the trailing controls already consumed part of the row:
-    // measure after them so the field never pushes the theme selector out.
-    let field_width = (ui.available_width() - 190.0).max(120.0);
-    let response = ui.add(
-        egui::TextEdit::singleline(&mut app.query)
-            .hint_text("Artista, música…")
-            .desired_width(field_width),
-    );
-    let response = response.labelled_by(label.id);
-    app.text_focus = response.has_focus();
-    if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        // The same Enter must not also activate the track list.
-        app.enter_consumed = true;
-        app.start_search();
-    }
-    if ui.button("Buscar").clicked() {
-        app.start_search();
-    }
-}
-
 /// Status line plus the result list, the main library column.
 pub(crate) fn library_panel(app: &mut RustSoundApp, ui: &mut egui::Ui) {
     if app.pending > 0 {
@@ -166,13 +139,7 @@ pub(crate) fn playlist_panel(app: &mut RustSoundApp, ui: &mut egui::Ui) {
 fn track_list(app: &mut RustSoundApp, ui: &mut egui::Ui) {
     let len = app.tracks.len();
     let palette = *app.theme.palette();
-    section_header(
-        ui,
-        "01",
-        "BIBLIOTECA",
-        &format!("{len} faixa(s)"),
-        palette,
-    );
+    section_header(ui, "01", "BIBLIOTECA", &format!("{len} faixa(s)"), palette);
 
     if len == 0 {
         empty_state(app, ui);
@@ -292,8 +259,7 @@ fn track_row(
             paint_row_background(ui, row_rect, selected);
             row_cells(ui, track, index, &duration, meta_color, palette);
 
-            let response =
-                ui.interact(row_rect, ui.scope_id().with("row"), egui::Sense::click());
+            let response = ui.interact(row_rect, ui.scope_id().with("row"), egui::Sense::click());
             if response.has_focus() {
                 focus_ring(ui, row_rect);
             }
@@ -302,7 +268,7 @@ fn track_row(
                 egui::Stroke::new(1.0, palette.line),
             );
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, row_label.as_str())
+                egui::WidgetInfo::labeled(egui::Role::Button, true, row_label.as_str())
             });
             response
         })
@@ -346,8 +312,10 @@ fn paint_row_background(ui: &egui::Ui, rect: egui::Rect, selected: bool) {
         ui.painter()
             .rect_filled(rect, 0.0, ui.visuals().selection.bg_fill);
         // A shape, not only the tint, marks the selected row.
-        let bar =
-            egui::Rect::from_min_max(rect.left_top(), egui::pos2(rect.left() + 2.0, rect.bottom()));
+        let bar = egui::Rect::from_min_max(
+            rect.left_top(),
+            egui::pos2(rect.left() + 2.0, rect.bottom()),
+        );
         ui.painter()
             .rect_filled(bar, 0.0, ui.visuals().selection.stroke.color);
         return;
@@ -413,11 +381,7 @@ fn row_cells(
     });
 
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let text = if duration.is_empty() {
-            "–"
-        } else {
-            duration
-        };
+        let text = if duration.is_empty() { "–" } else { duration };
         ui.label(egui::RichText::new(text).monospace().color(meta_color));
     });
 }
@@ -436,13 +400,7 @@ fn empty_state(app: &RustSoundApp, ui: &mut egui::Ui) {
 }
 
 /// Editorial section index (`01 / BIBLIOTECA`) with optional right-side meta.
-fn section_header(
-    ui: &mut egui::Ui,
-    index: &str,
-    title: &str,
-    meta: &str,
-    palette: Palette,
-) {
+fn section_header(ui: &mut egui::Ui, index: &str, title: &str, meta: &str, palette: Palette) {
     ui.add_space(space::XS);
     ui.horizontal(|ui| {
         ui.label(

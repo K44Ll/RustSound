@@ -118,7 +118,11 @@ fn state_line(ui: &mut egui::Ui, app: &RustSoundApp, track: &Track, palette: &Pa
 fn cover(ui: &mut egui::Ui, track: Option<&Track>, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(COVER, COVER), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, egui::CornerRadius::same(radius::CARD), palette.inverse);
+    painter.rect_filled(
+        rect,
+        egui::CornerRadius::same(radius::CARD),
+        palette.inverse,
+    );
     let (glyph, hash) = match track {
         Some(track) => {
             let first = track.title.chars().find(|c| c.is_alphanumeric());
@@ -167,7 +171,10 @@ fn progress_row(ui: &mut egui::Ui, app: &mut RustSoundApp, palette: &Palette) {
     ui.add_space(space::L);
 
     let position = app.audio.position();
-    let duration = app.now_playing.as_ref().and_then(|track| track.duration_secs);
+    let duration = app
+        .now_playing
+        .as_ref()
+        .and_then(|track| track.duration_secs);
     let reserved = VOLUME_WIDTH + TIME_WIDTH * 2.0 + space::S * 3.0;
     let width = (ui.available_width() - reserved).max(48.0);
 
@@ -200,7 +207,10 @@ fn controls(ui: &mut egui::Ui, app: &mut RustSoundApp) {
         "▶ Tocar"
     };
     let play = ui.add_enabled(app.now_playing.is_some(), egui::Button::new(play_label));
-    if play.on_disabled_hover_text("Nenhuma faixa carregada").clicked() {
+    if play
+        .on_disabled_hover_text("Nenhuma faixa carregada")
+        .clicked()
+    {
         if app.playing {
             app.audio.pause();
             app.playing = false;
@@ -245,8 +255,7 @@ fn controls(ui: &mut egui::Ui, app: &mut RustSoundApp) {
 /// clocks beside it expose the value as text for screen readers.
 fn progress(ui: &mut egui::Ui, width: f32, fraction: f32, palette: &Palette) {
     let height = 4.0;
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(rect, egui::CornerRadius::same(2), palette.line);
     let fraction = fraction.clamp(0.0, 1.0);

@@ -20,6 +20,7 @@ use crate::{
 const QUEUE_OPEN: &str = "rustsound.queue_open";
 
 /// A queue edit collected while the list is borrowed, applied afterwards.
+#[derive(Clone, Copy)]
 enum QueueAction {
     Play(usize),
     Remove(usize),
@@ -30,13 +31,13 @@ enum QueueAction {
 
 fn queue_open(ui: &egui::Ui) -> bool {
     ui.ctx()
-        .data(|data| data.get_temp::<bool>(egui::Id::new(QUEUE_OPEN)))
+        .data(|data| data.get_temp::<bool>(egui::Id::unique(QUEUE_OPEN)))
         .unwrap_or(true)
 }
 
 fn set_queue_open(ui: &egui::Ui, open: bool) {
     ui.ctx()
-        .data_mut(|data| data.insert_temp(egui::Id::new(QUEUE_OPEN), open));
+        .data_mut(|data| data.insert_temp(egui::Id::unique(QUEUE_OPEN), open));
 }
 
 /// Small, quiet metadata text.
@@ -97,6 +98,10 @@ pub fn top_bar(app: &mut RustSoundApp, ui: &mut egui::Ui) {
             );
             // Name the selector for screen readers, like the search field.
             combo.response.labelled_by(tema.id);
+            ui.add_space(space::S);
+            if ui.button("Ajustes").clicked() {
+                app.settings.open_dialog(ui.ctx());
+            }
         });
     });
 
@@ -144,7 +149,11 @@ pub fn section_header(app: &RustSoundApp, ui: &mut egui::Ui) {
     ui.add_space(space::S);
     ui.horizontal(|ui| {
         micro(ui, "RUSTSOUND", palette.muted);
-        ui.label(RichText::new("/").size(type_scale::SMALL).color(palette.muted));
+        ui.label(
+            RichText::new("/")
+                .size(type_scale::SMALL)
+                .color(palette.muted),
+        );
         let (section, detail) = match app.selected_playlist {
             Some(id) => {
                 let name = app
@@ -161,7 +170,11 @@ pub fn section_header(app: &RustSoundApp, ui: &mut egui::Ui) {
                 .size(type_scale::SMALL)
                 .color(palette.muted),
         );
-        ui.label(RichText::new("/").size(type_scale::SMALL).color(palette.muted));
+        ui.label(
+            RichText::new("/")
+                .size(type_scale::SMALL)
+                .color(palette.muted),
+        );
         // The leaf is the only ink-level crumb: hierarchy by type, not colour.
         ui.label(
             RichText::new(detail)
@@ -213,11 +226,7 @@ fn queue_header(len: usize, ui: &mut egui::Ui, palette: &Palette) {
     ui.separator();
 }
 
-fn queue_list(
-    app: &RustSoundApp,
-    ui: &mut egui::Ui,
-    palette: &Palette,
-) -> Option<QueueAction> {
+fn queue_list(app: &RustSoundApp, ui: &mut egui::Ui, palette: &Palette) -> Option<QueueAction> {
     let mut action: Option<QueueAction> = None;
     let list_height = (ui.available_height() - 128.0).max(120.0);
     egui::ScrollArea::vertical()

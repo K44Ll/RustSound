@@ -122,7 +122,12 @@ pub enum ThemeKind {
 
 impl ThemeKind {
     /// Every theme, in the order shown by the selector.
-    pub const ALL: [Self; 4] = [Self::Claro, Self::Escuro, Self::PretoVerde, Self::BrancoVerde];
+    pub const ALL: [Self; 4] = [
+        Self::Claro,
+        Self::Escuro,
+        Self::PretoVerde,
+        Self::BrancoVerde,
+    ];
 
     #[must_use]
     pub fn palette(self) -> &'static Palette {
@@ -155,8 +160,10 @@ impl ThemeKind {
     #[must_use]
     pub fn style(self) -> egui::Style {
         let palette = self.palette();
-        let mut style = egui::Style::default();
-        style.visuals = visuals(self, palette);
+        let mut style = egui::Style {
+            visuals: visuals(self, palette),
+            ..Default::default()
+        };
         apply_spacing(&mut style);
         apply_type(&mut style);
         style
@@ -243,9 +250,12 @@ fn visuals(kind: ThemeKind, palette: &Palette) -> egui::Visuals {
     visuals.panel_fill = palette.paper;
     visuals.window_fill = palette.raised;
     visuals.faint_bg_color = palette.raised;
-    visuals.code_bg_color = palette.raised;
     // Text fields and other wells recess into the page.
-    visuals.extreme_bg_color = if dark { palette.inverse } else { palette.raised };
+    visuals.extreme_bg_color = if dark {
+        palette.inverse
+    } else {
+        palette.raised
+    };
 
     visuals.window_stroke = Stroke::new(1.0, palette.line);
     visuals.window_corner_radius = CornerRadius::same(radius::PANEL);
@@ -257,7 +267,9 @@ fn visuals(kind: ThemeKind, palette: &Palette) -> egui::Visuals {
 
     visuals.selection.bg_fill = tint(palette.signal, if dark { 64 } else { 48 });
     // Also the keyboard focus ring; 2 px so focus survives a busy row.
-    visuals.selection.stroke = Stroke::new(2.0, palette.signal);
+    // signal_deep instead of signal: the ring must also clear 3:1 over the
+    // tinted selection fill, where plain signal lands at 2.86:1 in Claro.
+    visuals.selection.stroke = Stroke::new(2.0, palette.signal_deep);
     visuals.hyperlink_color = accent_text(kind);
     // The palette has one alert hue; wording and icons separate the cases.
     visuals.warn_fg_color = accent_text(kind);
@@ -321,7 +333,10 @@ fn apply_spacing(style: &mut egui::Style) {
 
 fn apply_type(style: &mut egui::Style) {
     style.text_styles = [
-        (TextStyle::Heading, FontId::proportional(type_scale::HEADING)),
+        (
+            TextStyle::Heading,
+            FontId::proportional(type_scale::HEADING),
+        ),
         (TextStyle::Body, FontId::proportional(type_scale::BODY)),
         (TextStyle::Button, FontId::proportional(type_scale::BODY)),
         (TextStyle::Small, FontId::proportional(type_scale::SMALL)),

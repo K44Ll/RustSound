@@ -99,7 +99,7 @@ pub fn show(ctx: &egui::Context, preferences: &mut Preferences, theme: &mut Them
     if !preferences.open {
         return;
     }
-    let output = a11y::modal(ctx, egui::Id::new("settings_modal"), |ui| {
+    let output = a11y::modal(ctx, egui::Id::unique("settings_modal"), |ui| {
         body(ui, preferences, theme)
     });
     if output.closed || output.inner {
@@ -190,10 +190,7 @@ fn swatch(ui: &mut egui::Ui, color: egui::Color32, name: &str) {
     ui.painter().rect_stroke(
         rect,
         egui::CornerRadius::same(3),
-        egui::Stroke::new(
-            1.0,
-            ui.visuals().widgets.noninteractive.bg_stroke.color,
-        ),
+        egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
         egui::StrokeKind::Inside,
     );
     let _tooltip = response.on_hover_text(name);
@@ -282,7 +279,7 @@ fn scale_section(ui: &mut egui::Ui, preferences: &mut Preferences) {
 }
 
 fn confirmation(ctx: &egui::Context, preferences: &mut Preferences, theme: &mut ThemeKind) {
-    let output = a11y::modal(ctx, egui::Id::new("reset_confirm"), |ui| {
+    let output = a11y::modal(ctx, egui::Id::unique("reset_confirm"), |ui| {
         ui.set_width(380.0);
         ui.heading("Restaurar padrões?");
         ui.add_space(theme::space::S);

@@ -126,7 +126,7 @@ impl FocusReturn {
     #[must_use]
     pub fn capture(ctx: &egui::Context) -> Self {
         Self {
-            previous: ctx.memory(|memory| memory.focused()),
+            previous: ctx.memory(egui::Memory::focused),
         }
     }
 
